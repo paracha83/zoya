@@ -1,0 +1,321 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Awaaz Studio — Main HUD Dashboard (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#22D3EE',
+        'on-primary': '#021A20',
+        'primary-container': '#083344',
+        'on-primary-container': '#A2EEFF',
+        'skills': '#22C55E',
+        'on-skills': '#021F0D',
+        'skills-container': '#052E16',
+        'on-skills-container': '#BBF7D0',
+        'character': '#EF4444',
+        'on-character': '#1A0303',
+        'character-container': '#450A0A',
+        'on-character-container': '#FECACA',
+        'setting': '#F8FAFC',
+        'on-setting': '#05080F',
+        'surface': '#05080F',
+        'on-surface': '#E2F4FA',
+        'on-surface-variant': '#8AB4C4',
+        'surface-container-low': '#080D17',
+        'surface-container': '#0B1220',
+        'surface-container-high': '#101A2E',
+        'surface-container-highest': '#16233D',
+        'outline': '#1E3A4C',
+        'outline-variant': '#122534',
+        'error': '#EF4444',
+        'on-error': '#1A0303',
+        'error-container': '#450A0A',
+        'on-error-container': '#FECACA',
+        'success': '#22C55E',
+        'on-success': '#021F0D',
+        'warning': '#F59E0B',
+        'on-warning': '#1F1202',
+      },
+      borderRadius: {
+        'none': '0px',
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Orbitron"', 'sans-serif'],
+        'headline': ['"Orbitron"', 'sans-serif'],
+        'title': ['"Rajdhani"', 'sans-serif'],
+        'body': ['"Rajdhani"', 'sans-serif'],
+        'label': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '1.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '1px', fontWeight: '700' }],
+        'headline-lg': ['26px', { lineHeight: '32px', letterSpacing: '1px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '0.75px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', letterSpacing: '0.75px', fontWeight: '600' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['12px', { lineHeight: '16px', letterSpacing: '1.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '14px', letterSpacing: '1px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Orbitron:wght@500;600;700&amp;family=Rajdhani:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .hud-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(34, 211, 238, 0.04) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .hud-chamfer {
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    }
+    .hud-chamfer-sm {
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    }
+    .hud-hex {
+      clip-path: polygon(12% 0%, 88% 0%, 100% 50%, 88% 100%, 12% 100%, 0% 50%);
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .globe-spin {
+      animation: spinSlow 28s linear infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased">
+  <div class="min-h-[884px] hud-grid-bg flex flex-col justify-between p-gutter-md gap-gutter-md max-w-md mx-auto" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Mobile Top Bar -->
+    <header class="flex items-center justify-between border-b border-outline pb-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="w-2 h-2 rounded-full bg-primary"></span>
+        <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-primary uppercase">
+          AWAAZ
+        </h1>
+        <span class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">v2.4</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="hud-chamfer-sm inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs bg-surface-container-high border border-outline text-on-surface font-label text-label-sm uppercase">
+          <span class="material-symbols-outlined text-body-md" aria-hidden="true">tune</span>
+          <span data-design-text-token="label-sm">classic</span>
+        </button>
+        <button data-component-id="button-menu" data-component-type="button" data-component-variant="icon" type="button" aria-label="Global links menu" class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-surface-container border border-outline text-on-surface-variant hover:text-primary">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">menu</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Center Character Panel on Top -->
+    <section aria-label="Active character core" class="hud-chamfer bg-surface-container/90 border border-primary p-gutter-md flex flex-col items-center gap-gutter-sm">
+      <div class="w-full flex items-center justify-between">
+        <span class="font-label text-label-sm text-primary uppercase" data-design-text-token="label-sm">AIZA-01 // CALM</span>
+        <span class="font-label text-label-sm text-on-surface-variant uppercase" data-design-text-token="label-sm">Explore</span>
+      </div>
+
+      <div class="relative w-44 h-52 border border-outline bg-surface-container-low overflow-hidden">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBRbbi2W1mAoUbLATRRctCZFkqq824Z_E3kMYZ-4SeP6sAJooVCjp0uRazcfoGon45ASfWFibLaSmfeexKgVDZL2ne0xWxM-5GsjFkdwSescIEwsoQ8xkaZuK8yc21plj1ZZP5lR8L0dw7d01v1oTRt-Cj459Yb1v5I5xelN9n1AbUm9x-FN_f9x4YgMcwkvJvQJPMY9XrvpTWpjFg9n7lI1VbV-Pg09P0RX3fZ7Qj0c88bBRJsmYy6gMQQ16g" alt="Holographic cyan particle wireframe bust of Aiza" class="w-full h-full object-cover">
+        <span class="absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t-2 border-l-2 border-primary pointer-events-none"></span>
+        <span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t-2 border-r-2 border-primary pointer-events-none"></span>
+        <span class="absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b-2 border-l-2 border-primary pointer-events-none"></span>
+        <span class="absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b-2 border-r-2 border-primary pointer-events-none"></span>
+      </div>
+
+      <div class="flex items-center gap-gutter-xs">
+        <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" class="w-2 h-2 rounded-full bg-primary"></span>
+        <span id="m-status-text" class="font-label text-label-md text-primary uppercase" data-design-text-token="label-md">● is thinking</span>
+      </div>
+
+      <div class="w-full flex items-center justify-center gap-gutter-md pt-gutter-xs">
+        <button data-component-id="button-destructive" data-component-type="button" data-component-variant="destructive" type="button" class="hud-hex inline-flex items-center justify-center gap-gutter-xs px-gutter-xl py-gutter-sm bg-character text-on-character font-label text-label-md uppercase tracking-wider">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">power_settings_new</span>
+          <span data-design-text-token="label-md">TERMINATE</span>
+        </button>
+
+        <button id="m-mic-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle microphone" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-primary-container border border-primary text-primary">
+          <span id="m-mic-icon" class="material-symbols-outlined text-headline-md" aria-hidden="true">mic</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Four System Nodes as Horizontal Tab Row -->
+    <nav aria-label="System nodes" class="grid grid-cols-4 gap-gutter-xs">
+      <button type="button" class="hud-chamfer-sm py-gutter-sm px-gutter-xs bg-surface-container border border-primary text-primary font-label text-label-sm uppercase text-center">
+        <span data-design-text-token="label-sm">MEMORY</span>
+      </button>
+      <button type="button" class="hud-chamfer-sm py-gutter-sm px-gutter-xs bg-surface-container border border-skills text-skills font-label text-label-sm uppercase text-center">
+        <span data-design-text-token="label-sm">SKILLS</span>
+      </button>
+      <button type="button" class="hud-chamfer-sm py-gutter-sm px-gutter-xs bg-surface-container border border-character text-character font-label text-label-sm uppercase text-center">
+        <span data-design-text-token="label-sm">CHAR</span>
+      </button>
+      <button type="button" class="hud-chamfer-sm py-gutter-sm px-gutter-xs bg-surface-container border border-setting text-setting font-label text-label-sm uppercase text-center">
+        <span data-design-text-token="label-sm">SETTING</span>
+      </button>
+    </nav>
+
+    <!-- Swipeable/Tabbed VOICE / NOTES / BRIEFS Panel -->
+    <section aria-label="Voice, Notes, and Briefs" class="flex-1 hud-chamfer bg-surface-container/85 border border-outline p-gutter-md flex flex-col gap-gutter-sm">
+      <div role="tablist" aria-label="Mobile HUD panels" class="flex items-center border-b border-outline gap-gutter-xs">
+        <button role="tab" id="m-tab-voice" aria-selected="true" class="flex-1 py-gutter-xs border-b-2 border-primary text-primary font-label text-label-md uppercase">
+          <span data-design-text-token="label-md">VOICE</span>
+        </button>
+        <button role="tab" id="m-tab-notes" aria-selected="false" class="flex-1 py-gutter-xs border-b-2 border-transparent text-on-surface-variant font-label text-label-md uppercase">
+          <span data-design-text-token="label-md">NOTES</span>
+        </button>
+        <button role="tab" id="m-tab-briefs" aria-selected="false" class="flex-1 py-gutter-xs border-b-2 border-transparent text-on-surface-variant font-label text-label-md uppercase">
+          <span data-design-text-token="label-md">BRIEFS</span>
+        </button>
+      </div>
+
+      <!-- VOICE Tab -->
+      <div id="m-panel-voice" class="flex flex-col gap-gutter-sm pt-gutter-xs">
+        <div class="p-gutter-sm bg-surface-container-low border border-outline-variant rounded-sm">
+          <div class="flex items-center justify-between mb-gutter-xs">
+            <span class="font-label text-label-sm text-primary uppercase" data-design-text-token="label-sm">AIZA</span>
+            <span class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">09:12</span>
+          </div>
+          <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">
+            Assalam-o-Alaikum! Aaj ke 3 morning briefs ready hain. Kya sunna pasand karenge?
+          </p>
+        </div>
+        <div class="p-gutter-sm bg-surface-container-high border border-outline rounded-sm">
+          <div class="flex items-center justify-between mb-gutter-xs">
+            <span class="font-label text-label-sm text-skills uppercase" data-design-text-token="label-sm">YOU</span>
+            <span class="font-label text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">09:13</span>
+          </div>
+          <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">
+            Voice AI latency brief sunao aur shaam 6 baje ka note save karo.
+          </p>
+        </div>
+      </div>
+
+      <!-- NOTES Tab -->
+      <div id="m-panel-notes" hidden class="flex flex-col gap-gutter-sm pt-gutter-xs">
+        <div class="p-gutter-sm bg-surface-container-low border border-outline-variant rounded-sm">
+          <span class="font-label text-label-sm text-primary uppercase" data-design-text-token="label-sm">NOTE // 01</span>
+          <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">
+            Shaam 6:00 PM — Studio design review &amp; Roman Urdu voice test.
+          </p>
+        </div>
+      </div>
+
+      <!-- BRIEFS Tab with compact Wireframe Globe -->
+      <div id="m-panel-briefs" hidden class="flex flex-col gap-gutter-sm pt-gutter-xs">
+        <div class="flex items-center gap-gutter-md p-gutter-sm bg-surface-container-low border border-outline-variant rounded-sm">
+          <svg viewBox="0 0 80 80" class="w-14 h-14 text-primary shrink-0" aria-label="Wireframe globe">
+            <circle cx="40" cy="40" r="32" fill="none" stroke="currentColor" stroke-width="1" stroke-opacity="0.4"></circle>
+            <ellipse cx="40" cy="40" rx="32" ry="12" fill="none" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.45"></ellipse>
+            <g class="globe-spin">
+              <ellipse cx="40" cy="40" rx="14" ry="32" fill="none" stroke="currentColor" stroke-width="1" stroke-opacity="0.6"></ellipse>
+              <line x1="40" y1="8" x2="40" y2="72" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.5"></line>
+            </g>
+          </svg>
+          <div>
+            <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Voice AI Latency</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Sub-180ms streaming audio benchmarks.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom VISUAL HUB Sheet Bar -->
+    <footer class="hud-chamfer-sm bg-surface-container/95 border border-outline px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-skills-container border border-skills text-on-skills-container font-label text-label-sm uppercase">
+        <span class="w-1.5 h-1.5 rounded-full bg-skills" aria-hidden="true"></span>
+        <span data-design-text-token="label-sm">VISUAL HUB READY</span>
+      </span>
+
+      <div class="flex items-center gap-gutter-xs">
+        <button type="button" class="px-gutter-sm py-gutter-xs rounded-sm bg-primary-container border border-primary text-on-primary-container font-label text-label-sm uppercase">
+          <span data-design-text-token="label-sm">visual hub</span>
+        </button>
+        <button type="button" class="px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-low border border-outline text-on-surface-variant font-label text-label-sm uppercase">
+          <span data-design-text-token="label-sm">gesture</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const tabs = [
+        { btn: document.getElementById('m-tab-voice'), panel: document.getElementById('m-panel-voice') },
+        { btn: document.getElementById('m-tab-notes'), panel: document.getElementById('m-panel-notes') },
+        { btn: document.getElementById('m-tab-briefs'), panel: document.getElementById('m-panel-briefs') }
+      ];
+      tabs.forEach((t, idx) => {
+        t.btn.addEventListener('click', () => {
+          tabs.forEach((item, j) => {
+            const active = idx === j;
+            item.btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            item.btn.className = active
+              ? 'flex-1 py-gutter-xs border-b-2 border-primary text-primary font-label text-label-md uppercase'
+              : 'flex-1 py-gutter-xs border-b-2 border-transparent text-on-surface-variant font-label text-label-md uppercase';
+            item.panel.hidden = !active;
+          });
+        });
+      });
+
+      const micBtn = document.getElementById('m-mic-btn');
+      const micIcon = document.getElementById('m-mic-icon');
+      const statusText = document.getElementById('m-status-text');
+      let listening = false;
+      micBtn.addEventListener('click', () => {
+        listening = !listening;
+        micIcon.textContent = listening ? 'graphic_eq' : 'mic';
+        statusText.textContent = listening ? '● listening' : '● is thinking';
+      });
+    })();
+  </script>
+
+
+</body></html>

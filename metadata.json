@@ -1,0 +1,6 @@
+{
+  "name": "Awaaz Studio",
+  "description": "Personal sci-fi HUD voice-first AI character assistant with Hinglish, Roman Urdu, Hindi, and English voice interaction, skills hub, and visual gesture control.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

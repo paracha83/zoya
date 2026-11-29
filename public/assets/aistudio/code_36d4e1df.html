@@ -1,0 +1,246 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Awaaz Studio — Notification Settings (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#22D3EE',
+        'on-primary': '#021A20',
+        'primary-container': '#083344',
+        'on-primary-container': '#A2EEFF',
+        'skills': '#22C55E',
+        'on-skills': '#021F0D',
+        'skills-container': '#052E16',
+        'on-skills-container': '#BBF7D0',
+        'character': '#EF4444',
+        'on-character': '#1A0303',
+        'character-container': '#450A0A',
+        'on-character-container': '#FECACA',
+        'setting': '#F8FAFC',
+        'on-setting': '#05080F',
+        'surface': '#05080F',
+        'on-surface': '#E2F4FA',
+        'on-surface-variant': '#8AB4C4',
+        'surface-container-low': '#080D17',
+        'surface-container': '#0B1220',
+        'surface-container-high': '#101A2E',
+        'surface-container-highest': '#16233D',
+        'outline': '#1E3A4C',
+        'outline-variant': '#122534',
+        'error': '#EF4444',
+        'on-error': '#1A0303',
+        'error-container': '#450A0A',
+        'on-error-container': '#FECACA',
+        'success': '#22C55E',
+        'on-success': '#021F0D',
+        'warning': '#F59E0B',
+        'on-warning': '#1F1202',
+      },
+      borderRadius: {
+        'none': '0px',
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Orbitron"', 'sans-serif'],
+        'headline': ['"Orbitron"', 'sans-serif'],
+        'title': ['"Rajdhani"', 'sans-serif'],
+        'body': ['"Rajdhani"', 'sans-serif'],
+        'label': ['"JetBrains Mono"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '1.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '1px', fontWeight: '700' }],
+        'headline-lg': ['26px', { lineHeight: '32px', letterSpacing: '1px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '0.75px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', letterSpacing: '0.75px', fontWeight: '600' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['12px', { lineHeight: '16px', letterSpacing: '1.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '14px', letterSpacing: '1px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Orbitron:wght@500;600;700&amp;family=Rajdhani:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .hud-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(34, 211, 238, 0.04) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .hud-chamfer {
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    }
+    .hud-chamfer-sm {
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased">
+  <div class="min-h-[884px] hud-grid-bg flex flex-col justify-between p-gutter-md gap-gutter-md max-w-md mx-auto" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Mobile Top Bar -->
+    <header class="flex items-center justify-between border-b border-outline pb-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <a href="#hud-home" aria-label="Back to HUD" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container border border-outline text-primary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        </a>
+        <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-primary uppercase">
+          NOTIFICATIONS
+        </h1>
+      </div>
+
+      <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="shrink-0 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-skills-container border border-skills text-on-skills-container font-label text-label-sm uppercase">
+        <span class="w-1.5 h-1.5 rounded-full bg-skills" aria-hidden="true"></span>
+        <span data-design-text-token="label-sm">ARMED</span>
+      </span>
+    </header>
+
+    <!-- Main Mobile Content -->
+    <main class="flex-1 flex flex-col gap-gutter-md">
+      <!-- Voice & Brief Alerts -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="hud-chamfer bg-surface-container/85 border border-outline p-gutter-md flex flex-col gap-gutter-md">
+        <header class="flex items-center justify-between border-b border-outline-variant pb-gutter-xs">
+          <h2 class="font-headline text-headline-sm text-primary uppercase" data-design-text-token="headline-sm">VOICE &amp; BRIEF ALERTS</h2>
+        </header>
+
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div>
+            <p class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Daily Morning Brief</p>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">08:30 AM Hinglish summary chime.</p>
+          </div>
+          <button type="button" role="switch" aria-checked="true" class="hud-toggle relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border border-primary bg-primary-container transition-colors duration-state-change">
+            <span class="translate-x-5 pointer-events-none inline-block h-5 w-5 rounded-full bg-primary transition-transform duration-state-change"></span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+          <div>
+            <p class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Skills Task Ping</p>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Alert when web or design jobs finish.</p>
+          </div>
+          <button type="button" role="switch" aria-checked="true" class="hud-toggle relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border border-primary bg-primary-container transition-colors duration-state-change">
+            <span class="translate-x-5 pointer-events-none inline-block h-5 w-5 rounded-full bg-primary transition-transform duration-state-change"></span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+          <div>
+            <p class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Wake Word Chime</p>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Ping when &#34;Hey Aiza&#34; triggers.</p>
+          </div>
+          <button type="button" role="switch" aria-checked="false" class="hud-toggle relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border border-outline bg-surface-container-low transition-colors duration-state-change">
+            <span class="translate-x-0 pointer-events-none inline-block h-5 w-5 rounded-full bg-on-surface-variant transition-transform duration-state-change"></span>
+          </button>
+        </div>
+      </article>
+
+      <!-- Quiet Hours -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="hud-chamfer bg-surface-container/85 border border-outline p-gutter-md flex flex-col gap-gutter-sm">
+        <header class="flex items-center justify-between border-b border-outline-variant pb-gutter-xs">
+          <h2 class="font-headline text-headline-sm text-primary uppercase" data-design-text-token="headline-sm">QUIET HOURS</h2>
+          <button type="button" role="switch" aria-checked="true" class="hud-toggle relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border border-primary bg-primary-container transition-colors duration-state-change">
+            <span class="translate-x-5 pointer-events-none inline-block h-5 w-5 rounded-full bg-primary transition-transform duration-state-change"></span>
+          </button>
+        </header>
+
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <div class="p-gutter-sm bg-surface-container-low border border-outline rounded-sm">
+            <span class="block font-label text-label-sm text-on-surface-variant uppercase" data-design-text-token="label-sm">START</span>
+            <span class="font-label text-label-lg text-on-surface tabular-nums" data-design-text-token="label-lg">23:00</span>
+          </div>
+          <div class="p-gutter-sm bg-surface-container-low border border-outline rounded-sm">
+            <span class="block font-label text-label-sm text-on-surface-variant uppercase" data-design-text-token="label-sm">END</span>
+            <span class="font-label text-label-lg text-on-surface tabular-nums" data-design-text-token="label-lg">07:00</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Alert Volume -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="hud-chamfer bg-surface-container/85 border border-outline p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-sm text-primary uppercase" data-design-text-token="headline-sm">ALERT VOLUME</h2>
+          <span id="m-vol-label" class="font-label text-label-sm text-primary tabular-nums" data-design-text-token="label-sm">75%</span>
+        </div>
+        <input id="m-alert-vol" type="range" min="0" max="100" value="75" class="w-full accent-primary bg-surface-container-low cursor-pointer">
+      </article>
+    </main>
+
+    <!-- Sticky Mobile Save Bar -->
+    <footer class="pt-gutter-xs">
+      <button id="m-save-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="hud-chamfer w-full inline-flex items-center justify-center px-gutter-xl py-gutter-md bg-primary text-on-primary font-label text-label-lg uppercase tracking-widest">
+        <span data-design-text-token="label-lg">SAVE SETTINGS</span>
+      </button>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      document.querySelectorAll('.hud-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const checked = btn.getAttribute('aria-checked') === 'true';
+          const next = !checked;
+          btn.setAttribute('aria-checked', next ? 'true' : 'false');
+          const knob = btn.querySelector('span');
+          if (next) {
+            btn.className = 'hud-toggle relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border border-primary bg-primary-container transition-colors duration-state-change';
+            knob.className = 'translate-x-5 pointer-events-none inline-block h-5 w-5 rounded-full bg-primary transition-transform duration-state-change';
+          } else {
+            btn.className = 'hud-toggle relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border border-outline bg-surface-container-low transition-colors duration-state-change';
+            knob.className = 'translate-x-0 pointer-events-none inline-block h-5 w-5 rounded-full bg-on-surface-variant transition-transform duration-state-change';
+          }
+        });
+      });
+
+      const vol = document.getElementById('m-alert-vol');
+      const volLabel = document.getElementById('m-vol-label');
+      vol.addEventListener('input', () => {
+        volLabel.textContent = vol.value + '%';
+      });
+    })();
+  </script>
+
+
+</body></html>

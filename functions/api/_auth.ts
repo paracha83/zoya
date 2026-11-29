@@ -1,0 +1,32 @@
+export interface AuthResult {
+  authorized: boolean;
+  token: string | null;
+  error?: string;
+}
+
+/**
+ * Verifies the Bearer JWT attached from Supabase Auth before forwarding to Cloudflare AI Gateway.
+ */
+export async function verifySupabaseJwt(
+  request: Request,
+  env: { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string }
+): Promise<AuthResult> {
+  const header = request.headers.get('Authorization') || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) {
+    return { authorized: false, token: null, error: 'Missing Authorization Bearer token' };
+  }
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    return { authorized: false, token: null, error: 'Supabase server environment not configured' };
+  }
+  const resp = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      apikey: env.SUPABASE_ANON_KEY,
+    },
+  });
+  if (!resp.ok) {
+    return { authorized: false, token: null, error: 'Invalid or expired session token' };
+  }
+  return { authorized: true, token };
+}
