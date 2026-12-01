@@ -1,10 +1,10 @@
 import { verifySupabaseJwt } from './_auth';
-import { configured, errorResponse, type GeminiEnv } from './_gemini';
+import { errorResponse, type GeminiEnv } from './_gemini';
 interface Env extends GeminiEnv { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string; }
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
   const auth=await verifySupabaseJwt(context.request,context.env);
   if(!auth.authorized) return Response.json({error:auth.error},{status:401});
-  if(!configured(context.env)) return Response.json({error:'GEMINI_API_KEY is missing in Cloudflare Pages secrets.'},{status:503});
+  if(!context.env.GEMINI_API_KEY?.trim()) return Response.json({error:'Text-to-speech is unavailable: configure the GEMINI_API_KEY secret in Cloudflare Pages Preview.'},{status:503});
   const body=await context.request.json().catch(()=>null) as any;
   const text=String(body?.text||'').trim();
   if(!text || text.length>4000) return Response.json({error:'text must be 1-4000 characters.'},{status:400});
