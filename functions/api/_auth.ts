@@ -20,8 +20,9 @@ export async function verifySupabaseJwt(
     return { authorized: false, token: null, error: 'Supabase server environment not configured' };
   }
   let resp: Response;
+  const baseUrl = env.SUPABASE_URL.endsWith('/') ? env.SUPABASE_URL.slice(0, -1) : env.SUPABASE_URL;
   try {
-    resp = await fetch(`${env.SUPABASE_URL.replace(/\\/$/, '')}/auth/v1/user`, {
+    resp = await fetch(`${baseUrl}/auth/v1/user`, {
       headers: {
         Authorization: `Bearer ${token}`,
         apikey: env.SUPABASE_ANON_KEY,
