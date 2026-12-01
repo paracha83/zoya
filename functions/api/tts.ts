@@ -1,17 +1,24 @@
 import { verifySupabaseJwt } from './_auth';
-
-interface Env {
-  SUPABASE_URL?: string;
-  SUPABASE_ANON_KEY?: string;
-  CF_AI_GATEWAY_URL?: string;
-  TTS_PROVIDER_API_KEY?: string;
-}
-
+import { configured, errorResponse, type GeminiEnv } from './_gemini';
+interface Env extends GeminiEnv { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string; }
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
-  const auth = await verifySupabaseJwt(context.request, context.env);
-  if (!auth.authorized) {
-    return Response.json({ error: auth.error }, { status: 401 });
-  }
-  // TODO(provider): Wire Cloudflare AI Gateway original-voice TTS provider using TTS_PROVIDER_API_KEY
-  return Response.json({ error: 'AI Gateway TTS provider pending configuration' }, { status: 501 });
+  const auth=await verifySupabaseJwt(context.request,context.env);
+  if(!auth.authorized) return Response.json({error:auth.error},{status:401});
+  if(!configured(context.env)) return Response.json({error:'GEMINI_API_KEY is missing in Cloudflare Pages secrets.'},{status:503});
+  const body=await context.request.json().catch(()=>null) as any;
+  const text=String(body?.text||'').trim();
+  if(!text || text.length>4000) return Response.json({error:'text must be 1-4000 characters.'},{status:400});
+  const model=context.env.GEMINI_TTS_MODEL?.trim()||'gemini-2.5-flash-preview-tts';
+  const voice=String(body?.voiceName||'Kore').trim();
+  try{
+    const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+      method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':context.env.GEMINI_API_KEY!},
+      body:JSON.stringify({contents:[{parts:[{text:text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}})
+    });
+    const data=await response.json().catch(()=>({})) as any;
+    if(!response.ok) throw new Error(data?.error?.message||`TTS failed (${response.status})`);
+    const part=(data?.candidates?.[0]?.content?.parts||[]).find((p:any)=>p.inlineData?.data);
+    if(!part) throw new Error('TTS provider returned no audio data.');
+    return Response.json({audioBase64:part.inlineData.data,mimeType:part.inlineData.mimeType||'audio/L16;rate=24000',text});
+  }catch(error){return errorResponse(error);}
 };
