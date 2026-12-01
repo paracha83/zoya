@@ -9,7 +9,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
   const image = String(body?.image || '');
   const question = String(body?.question || 'Describe what you can see clearly and briefly.');
   if (!image.startsWith('data:image/')) return Response.json({ error: 'A camera image data URL is required.' }, { status: 400 });
-  if (image.length > 5 * 1024 * 1024) return Response.json({ error: 'Image must be 3.5 MB or smaller.' }, { status: 413 });
+  if (image.length > 5 * 1024 * 1024) return Response.json({ error: 'Image payload must be 5 MB or smaller.' }, { status: 413 });
   try {
     const result = await context.env.AI.run('@cf/moondream/moondream3.1-9B-A2B', { image, task: 'query', question: question.slice(0, 500) });
     const answer = String(result?.answer || result?.description || result?.text || '').trim();
