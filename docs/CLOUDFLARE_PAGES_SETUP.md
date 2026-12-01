@@ -10,7 +10,7 @@ To enable the Cloudflare fallback in Preview (and separately in Production when 
 3. Set the binding variable name to exactly `AI`.
 4. Save and redeploy Preview.
 
-The fallback uses `@cf/openai/gpt-oss-120b`. This was successfully tested through the Cloudflare account AI inference API (a real response was returned). The Pages runtime still requires the Workers AI binding above to be enabled.
+The fallback uses `@cf/qwen/qwen3.8-27b` with a 420-token cap for shorter voice responses. A real account-level API response from this model was verified. The Pages runtime still requires the Workers AI binding above to be enabled.
 
 Gemini, when configured, takes priority over Cloudflare Workers AI.
 
@@ -36,12 +36,15 @@ The Vite client also requires `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VI
 - `POST /api/stt`: Gemini audio transcription only (requires Gemini key). Multipart field `audio`; max 15 MB.
 - `POST /api/image`: Gemini image generation only (requires Gemini key). Returns two base64 data URLs.
 - `POST /api/tts`: Gemini TTS only (requires Gemini key). Max text length 4,000 chars.
+- `POST /api/vision`: Cloudflare Moondream camera-frame analysis (requires the `AI` binding and a valid user session). The browser camera preview stays local; a frame is uploaded only when the user taps Capture & Ask.
 
 All endpoints except health must carry a valid Supabase Auth bearer token. Pages Functions deploy automatically with Cloudflare Pages when the `functions/` directory is included.
 
 ## Verification
 
-- Cloudflare Workers AI account API inference test passed for `@cf/openai/gpt-oss-120b`.
+- Cloudflare Workers AI account API inference tests passed for `@cf/openai/gpt-oss-120b` and `@cf/qwen/qwen3.8-27b`.
+- Voice capture now avoids duplicate interim/final transcript accumulation, stale recognition callbacks, and the previous mic-button hard-coded prompt bug.
+- Camera capture UI and `/api/vision` handler were added; live Pages camera inference remains pending binding setup.
 - Preview build/deploy of the code changes is pending.
 - Live Pages chat requires the Workers AI binding `AI` to be added to the Preview environment and redeployed.
 - Full provider/end-to-end testing is still required. Calls may incur usage charges. Never put real keys in Git.
