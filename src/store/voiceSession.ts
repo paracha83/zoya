@@ -32,6 +32,7 @@ interface VoiceSessionStore {
   cycleCharacter: (direction: 1 | -1) => Promise<void>;
   toggleMute: () => void;
   startListening: () => void;
+  stopListening: () => void;
   sendUtterance: (text: string) => Promise<void>;
   speakText: (text: string, character?: Character | null, emotion?: EmotionTag) => void;
   interrupt: () => void;
@@ -144,81 +145,73 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
   },
 
   startListening: () => {
-    const cur = get().voiceState;
-    if (cur === 'SPEAKING' || cur === 'THINKING') {
-      get().interrupt();
+    if (activeRecognition) {
+      try { activeRecognition.stop(); } catch {}
+      activeRecognition = null;
     }
-    set({
-      voiceState: transitionVoiceState(get().voiceState, { type: 'START_LISTENING' }),
-      micPermissionError: null,
-      liveCaption: 'Listening… speak in Hinglish, Urdu, Hindi, or English',
-    });
+    if (get().voiceState === 'SPEAKING' || get().voiceState === 'THINKING') get().interrupt();
+    set({ voiceState: 'LISTENING', micPermissionError: null, liveCaption: 'Listening… tap the mic to send when finished.' });
 
-    // Try Web Speech API if available in browser
     const win = window as unknown as {
-      SpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void;
-        onerror: (e: { error: string }) => void;
-        onend: () => void;
-        start: () => void;
-        stop: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void;
-        onerror: (e: { error: string }) => void;
-        onend: () => void;
-        start: () => void;
-        stop: () => void;
-      };
+      SpeechRecognition?: new () => any;
+      webkitSpeechRecognition?: new () => any;
     };
-
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (SpeechRec) {
-      try {
-        const rec = new SpeechRec();
-        rec.lang = 'en-IN';
-        rec.interimResults = true;
-        activeRecognition = rec;
-
-        let finalTranscript = '';
-        rec.onresult = (event) => {
-          let interim = '';
-          for (let i = 0; i < event.results.length; i++) {
-            const res = event.results[i];
-            if (res.isFinal) {
-              finalTranscript += res[0].transcript + ' ';
-            } else {
-              interim += res[0].transcript;
-            }
-          }
-          set({ liveCaption: (finalTranscript + interim).trim() });
-        };
-
-        rec.onerror = (e) => {
-          if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-            set({
-              micPermissionError:
-                'Microphone permission denied. Enable mic access in browser settings or use keyboard input below.',
-              voiceState: 'IDLE',
-            });
-          }
-        };
-
-        rec.onend = () => {
-          const text = finalTranscript.trim();
-          if (text && get().voiceState === 'LISTENING') {
-            void get().sendUtterance(text);
-          }
-        };
-        rec.start();
-      } catch {
-        // Fallback: stays in LISTENING so user can type or click mic again
-      }
+    if (!SpeechRec) {
+      set({ micPermissionError: 'Speech recognition is not supported in this browser. Use keyboard input instead.', voiceState: 'IDLE' });
+      return;
     }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'en-IN';
+      rec.interimResults = true;
+      rec.continuous = false;
+      activeRecognition = rec;
+      let finalTranscript = '';
+      let interimTranscript = '';
+      rec.onresult = (event: any) => {
+        interimTranscript = '';
+        for (let i = event.resultIndex ?? 0; i < event.results.length; i++) {
+          const item = event.results[i]?.[0];
+          const text = String(item?.transcript || '').trim();
+          if (!text) continue;
+          const confidence = Number(item?.confidence);
+          if (event.results[i].isFinal) {
+            if (!Number.isFinite(confidence) || confidence === 0 || confidence >= 0.38) finalTranscript += text + ' ';
+          } else {
+            interimTranscript += text + ' ';
+          }
+        }
+        set({ liveCaption: (finalTranscript + interimTranscript).trim() || 'Listening…' });
+      };
+      rec.onerror = (e: any) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          set({ micPermissionError: 'Microphone permission denied. Enable mic access in browser settings.', voiceState: 'IDLE' });
+        } else if (e.error === 'no-speech' || e.error === 'aborted') {
+          set({ voiceState: 'IDLE', liveCaption: 'No speech detected. Tap the mic to try again.' });
+        } else {
+          set({ micPermissionError: `Voice recognition error: ${e.error}`, voiceState: 'IDLE' });
+        }
+      };
+      rec.onend = () => {
+        if (activeRecognition === rec) activeRecognition = null;
+        const text = finalTranscript.trim();
+        if (text.length >= 2 && get().voiceState === 'LISTENING') void get().sendUtterance(text);
+        else if (get().voiceState === 'LISTENING') set({ voiceState: 'IDLE', liveCaption: 'No clear speech detected. Try again.' });
+      };
+      rec.start();
+    } catch (err) {
+      activeRecognition = null;
+      set({ micPermissionError: err instanceof Error ? err.message : 'Could not start microphone.', voiceState: 'IDLE' });
+    }
+  },
+
+  stopListening: () => {
+    if (activeRecognition) {
+      try { activeRecognition.stop(); } catch {}
+      return;
+    }
+    if (get().voiceState === 'LISTENING') set({ voiceState: 'IDLE' });
   },
 
   sendUtterance: async (rawText: string) => {
