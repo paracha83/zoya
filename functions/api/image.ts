@@ -1,10 +1,10 @@
 import { verifySupabaseJwt } from './_auth';
-import { configured, errorResponse, type GeminiEnv } from './_gemini';
+import { errorResponse, type GeminiEnv } from './_gemini';
 interface Env extends GeminiEnv { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string; GEMINI_IMAGE_MODEL?: string; }
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
   const auth=await verifySupabaseJwt(context.request,context.env);
   if(!auth.authorized) return Response.json({error:auth.error},{status:401});
-  if(!configured(context.env)) return Response.json({error:'GEMINI_API_KEY is missing in Cloudflare Pages secrets.'},{status:503});
+  if(!context.env.GEMINI_API_KEY?.trim()) return Response.json({error:'Image generation is unavailable: configure the GEMINI_API_KEY secret in Cloudflare Pages Preview.'},{status:503});
   const body=await context.request.json().catch(()=>null) as any;
   const prompt=String(body?.prompt||'').trim();
   if(!prompt || prompt.length>4000) return Response.json({error:'prompt must be 1-4000 characters.'},{status:400});
