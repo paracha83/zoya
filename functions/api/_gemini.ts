@@ -1,13 +1,28 @@
+export interface WorkersAiBinding {
+  run(model: string, input: Record<string, unknown>): Promise<any>;
+}
 export interface GeminiEnv {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   GEMINI_TTS_MODEL?: string;
   GEMINI_IMAGE_MODEL?: string;
+  AI?: WorkersAiBinding;
 }
-export function configured(env: GeminiEnv): boolean { return Boolean(env.GEMINI_API_KEY?.trim()); }
+export function configured(env: GeminiEnv): boolean { return Boolean(env.GEMINI_API_KEY?.trim() || env.AI); }
 export async function generate(env: GeminiEnv, prompt: string, systemInstruction?: string, useSearch = false) {
   const key = env.GEMINI_API_KEY?.trim();
-  if (!key) throw new Error("GEMINI_API_KEY is not configured in Cloudflare Pages environment variables.");
+  if (!key) {
+    if (!env.AI) throw new Error("No AI provider configured. Add a Workers AI binding named AI in Cloudflare Pages.");
+    const model = "@cf/openai/gpt-oss-120b";
+    const messages = [
+      ...(systemInstruction ? [{ role: "system", content: systemInstruction + (useSearch ? " Do not claim to have performed live web searches; state uncertainty and avoid fabricated citations or URLs." : "") }] : []),
+      { role: "user", content: prompt },
+    ];
+    const data = await env.AI.run(model, { messages });
+    const text = String(data?.response ?? data?.choices?.[0]?.message?.content ?? "").trim();
+    if (!text) throw new Error("Cloudflare Workers AI returned an empty response.");
+    return { text, grounding: undefined, provider: "cloudflare-workers-ai", grounded: false };
+  }
   const model = env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
@@ -22,7 +37,7 @@ export async function generate(env: GeminiEnv, prompt: string, systemInstruction
   if (!response.ok) throw new Error(data?.error?.message || `Gemini request failed (${response.status})`);
   const text = (data?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join("").trim();
   if (!text) throw new Error("Gemini returned an empty response.");
-  return { text, grounding: data?.candidates?.[0]?.groundingMetadata };
+  return { text, grounding: data?.candidates?.[0]?.groundingMetadata, provider: "gemini", grounded: Boolean(data?.candidates?.[0]?.groundingMetadata) };
 }
 export function errorResponse(error: unknown) {
   const message = error instanceof Error ? error.message : "AI request failed";
