@@ -452,75 +452,72 @@ export async function deleteNote(id: string): Promise<void> {
 // BRIEFS & SEARCH
 // ============================================================================
 export async function listBriefTopics(): Promise<BriefTopic[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('brief_topics').select('*').eq('is_active', true).order('created_at', { ascending: true });
+    if (!error && data) return data as BriefTopic[];
+  }
   return [...mockStore.getSnapshot().briefTopics];
 }
-
 export async function addBriefTopic(topic: string): Promise<BriefTopic> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
+  const cleanTopic = topic.trim();
+  if (isSupabaseConfigured && supabase && uid !== DEMO_OWNER_ID) {
+    const { data, error } = await supabase.from('brief_topics').insert({ user_id: uid, topic: cleanTopic, is_active: true }).select().single();
+    if (!error && data) return data as BriefTopic;
+  }
   let item!: BriefTopic;
   mockStore.update((d) => {
-    item = {
-      id: makeId('topic'),
-      user_id: uid,
-      topic: topic.trim(),
-      is_active: true,
-      created_at: mockStore.stamp(),
-    };
+    item = { id: makeId('topic'), user_id: uid, topic: cleanTopic, is_active: true, created_at: mockStore.stamp() };
     d.briefTopics.push(item);
   });
   return item;
 }
-
 export async function removeBriefTopic(id: string): Promise<void> {
-  mockStore.update((d) => {
-    d.briefTopics = d.briefTopics.filter((t) => t.id !== id);
-  });
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.from('brief_topics').delete().eq('id', id);
+    if (!error) return;
+  }
+  mockStore.update((d) => { d.briefTopics = d.briefTopics.filter((t) => t.id !== id); });
 }
-
 export async function listBriefs(): Promise<BriefItem[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('briefs').select('*').order('brief_time', { ascending: false, nullsFirst: false }).limit(30);
+    if (!error && data) return data as BriefItem[];
+  }
   return [...mockStore.getSnapshot().briefs];
 }
-
 export async function addBriefItems(items: Array<Omit<BriefItem, 'id' | 'user_id' | 'created_at'>>): Promise<void> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
+  if (isSupabaseConfigured && supabase && uid !== DEMO_OWNER_ID) {
+    const { error } = await supabase.from('briefs').insert(items.map((item) => ({ ...item, user_id: uid })));
+    if (!error) return;
+  }
   mockStore.update((d) => {
     const now = mockStore.stamp();
-    const mapped = items.map((item) => ({
-      ...item,
-      id: makeId('brief'),
-      user_id: uid,
-      created_at: now,
-    }));
+    const mapped = items.map((item) => ({ ...item, id: makeId('brief'), user_id: uid, created_at: now }));
     d.briefs = [...mapped, ...d.briefs];
   });
 }
-
 export async function listSearchHistory(): Promise<SearchHistoryItem[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('search_history').select('*').order('created_at', { ascending: false }).limit(30);
+    if (!error && data) return data as SearchHistoryItem[];
+  }
   return [...mockStore.getSnapshot().searchHistory];
 }
-
-export async function recordSearchHistory(
-  query: string,
-  answerSummary: string,
-  sources: SearchSource[]
-): Promise<SearchHistoryItem> {
+export async function recordSearchHistory(query: string, answerSummary: string, sources: SearchSource[]): Promise<SearchHistoryItem> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
+  if (isSupabaseConfigured && supabase && uid !== DEMO_OWNER_ID) {
+    const { data, error } = await supabase.from('search_history').insert({ user_id: uid, query, answer_summary: answerSummary, sources }).select().single();
+    if (!error && data) return data as SearchHistoryItem;
+  }
   let item!: SearchHistoryItem;
   mockStore.update((d) => {
-    item = {
-      id: makeId('search'),
-      user_id: uid,
-      query,
-      answer_summary: answerSummary,
-      sources,
-      created_at: mockStore.stamp(),
-    };
+    item = { id: makeId('search'), user_id: uid, query, answer_summary: answerSummary, sources, created_at: mockStore.stamp() };
     d.searchHistory.unshift(item);
   });
   return item;
 }
-
-// ============================================================================
 // SKILLS, PROJECTS, FILES & DESIGN STUDIO
 // ============================================================================
 export async function listSkills(): Promise<{
