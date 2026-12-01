@@ -146,8 +146,9 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   startListening: () => {
     if (activeRecognition) {
-      try { activeRecognition.stop(); } catch {}
+      const oldRecognition = activeRecognition;
       activeRecognition = null;
+      try { oldRecognition.stop(); } catch {}
     }
     if (get().voiceState === 'SPEAKING' || get().voiceState === 'THINKING') get().interrupt();
     set({ voiceState: 'LISTENING', micPermissionError: null, liveCaption: 'Listening… tap the mic to send when finished.' });
@@ -194,7 +195,9 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
         }
       };
       rec.onend = () => {
-        if (activeRecognition === rec) activeRecognition = null;
+        const isCurrent = activeRecognition === rec;
+        if (isCurrent) activeRecognition = null;
+        if (!isCurrent) return;
         const text = finalTranscript.trim();
         if (text.length >= 2 && get().voiceState === 'LISTENING') void get().sendUtterance(text);
         else if (get().voiceState === 'LISTENING') set({ voiceState: 'IDLE', liveCaption: 'No clear speech detected. Try again.' });
