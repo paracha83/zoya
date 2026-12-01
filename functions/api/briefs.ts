@@ -1,17 +1,18 @@
 import { verifySupabaseJwt } from './_auth';
-
-interface Env {
-  SUPABASE_URL?: string;
-  SUPABASE_ANON_KEY?: string;
-  CF_AI_GATEWAY_URL?: string;
-  LLM_PROVIDER_API_KEY?: string;
-}
-
+import { configured, generate, errorResponse, type GeminiEnv } from './_gemini';
+interface Env extends GeminiEnv { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string; }
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
   const auth = await verifySupabaseJwt(context.request, context.env);
-  if (!auth.authorized) {
-    return Response.json({ error: auth.error }, { status: 401 });
-  }
-  // TODO(provider): Wire Cloudflare AI Gateway briefs generator
-  return Response.json({ error: 'AI Gateway Briefs provider pending configuration' }, { status: 501 });
+  if (!auth.authorized) return Response.json({ error: auth.error }, { status: 401 });
+  if (!configured(context.env)) return Response.json({ error: 'GEMINI_API_KEY is missing in Cloudflare Pages secrets.' }, { status: 503 });
+  const body = await context.request.json().catch(() => null) as any;
+  const topics = Array.isArray(body?.topics) ? body.topics.slice(0, 6).map((t: unknown) => String(t).slice(0,100)) : ['Technology'];
+  const prompt = `Generate 3 concise daily briefing items for these topics: ${topics.join(', ')}. Return ONLY valid JSON array. Each item must contain topic, title, summary, source_name, source_url, category. Do not invent source URLs; if no verified URL is available, use an empty string. Keep each summary under 90 words.`;
+  try {
+    const result = await generate(context.env, prompt, 'Create concise, useful daily brief items. Output valid JSON only.');
+    const cleaned = result.text.replace(/^\s*```(?:json)?/i,'').replace(/```\s*$/,'').trim();
+    const parsed = JSON.parse(cleaned);
+    if (!Array.isArray(parsed)) throw new Error('Brief provider returned an unexpected format.');
+    return Response.json({ briefs: parsed.slice(0, 6) });
+  } catch (error) { return errorResponse(error); }
 };
