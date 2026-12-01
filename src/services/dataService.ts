@@ -30,6 +30,75 @@ import type {
 } from '../types/db';
 import { createSvgDataUrl, DEMO_OWNER_ID, HOLOGRAM_IMAGES, mockStore } from './mockStore';
 
+let userBootstrap: Promise<void> | null = null;
+
+async function ensureUserBootstrap(): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  if (!userBootstrap) {
+    userBootstrap = (async () => {
+      const { data: authData, error: authError } = await supabase!.auth.getUser();
+      const user = authData.user;
+      if (authError || !user) return;
+
+      const snapshot = mockStore.getSnapshot();
+      const { data: existingCharacters, error: charactersError } = await supabase!
+        .from('characters')
+        .select('id')
+        .limit(1);
+      if (charactersError) return;
+
+      if (!existingCharacters || existingCharacters.length === 0) {
+        const voiceRows = snapshot.voices.map((voice) => ({
+          ...voice,
+          id: `${user.id}-${voice.id}`,
+          user_id: user.id,
+        }));
+        const { error: voiceError } = await supabase!
+          .from('voices')
+          .upsert(voiceRows, { onConflict: 'id', ignoreDuplicates: true });
+        if (voiceError) return;
+
+        const characterRows = snapshot.characters.map((character) => ({
+          ...character,
+          id: `${user.id}-${character.id}`,
+          user_id: user.id,
+          voice_id: character.voice_id ? `${user.id}-${character.voice_id}` : null,
+        }));
+        const { error: seedError } = await supabase!
+          .from('characters')
+          .upsert(characterRows, { onConflict: 'id', ignoreDuplicates: true });
+        if (seedError) return;
+      }
+
+      const { data: settings } = await supabase!
+        .from('user_settings')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (!settings) {
+        const { data: defaults } = await supabase!
+          .from('characters')
+          .select('id')
+          .eq('is_default', true)
+          .limit(1)
+          .maybeSingle();
+        await supabase!
+          .from('user_settings')
+          .insert({
+            ...snapshot.settings,
+            user_id: user.id,
+            active_character_id: defaults?.id ?? null,
+          });
+      }
+    })().catch((error) => {
+      console.warn('Could not initialize the signed-in user workspace:', error);
+    }).finally(() => {
+      userBootstrap = null;
+    });
+  }
+  await userBootstrap;
+}
+
 async function getActiveUserId(): Promise<string | null> {
   if (!isSupabaseConfigured || !supabase) return DEMO_OWNER_ID;
   const { data } = await supabase.auth.getUser();
