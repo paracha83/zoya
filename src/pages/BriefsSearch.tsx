@@ -284,6 +284,11 @@ export default function BriefsSearch() {
                   >
                     <span className="font-label text-label-sm text-primary uppercase">{src.site}</span>
                     <h3 className="font-title text-title-md text-on-surface">{src.title}</h3>
+                    {src.url && (
+                      <a href={src.url} target="_blank" rel="noopener noreferrer" className="font-label text-label-sm text-primary uppercase underline underline-offset-2">
+                        OPEN SOURCE
+                      </a>
+                    )}
                     <p className="font-body text-body-md text-on-surface-variant">{src.snippet}</p>
                   </div>
                 ))}
