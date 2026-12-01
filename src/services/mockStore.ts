@@ -203,8 +203,6 @@ export function createInitialSeed(): AppDataSnapshot {
       created_at: t0,
       updated_at: t0,
     },
-  ];
-
     {
       id: 'char-teacher-english', user_id: DEMO_OWNER_ID, name: 'Ms. Ayesha',
       description: 'Friendly English conversation coach for speaking confidence, vocabulary, grammar, and pronunciation.',
@@ -260,6 +258,7 @@ export function createInitialSeed(): AppDataSnapshot {
       hologram_style: 'cyan-bust', avatar_path: HOLOGRAM_IMAGES['cyan-bust'],
       is_favorite: false, is_default: false, created_at: t0, updated_at: t0,
     },
+  ];
 
   const settings: UserSettings = {
     user_id: DEMO_OWNER_ID,
