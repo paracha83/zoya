@@ -5,7 +5,7 @@ interface Env extends GeminiEnv { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: str
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
   const auth = await verifySupabaseJwt(context.request, context.env);
   if (!auth.authorized) return Response.json({ error: auth.error }, { status: 401 });
-  if (!configured(context.env)) return Response.json({ error: 'GEMINI_API_KEY is missing in Cloudflare Pages secrets.' }, { status: 503 });
+  if (!configured(context.env)) return Response.json({ error: 'Workers AI binding AI is not configured in Cloudflare Pages.' }, { status: 503 });
   const body = await context.request.json().catch(() => null) as any;
   if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 40)
     return Response.json({ error: 'messages must be a non-empty array (max 40).' }, { status: 400 });
@@ -24,6 +24,6 @@ Language mix preference: Hindi ${Number(mix.hindi ?? 25)}%, Urdu/Roman Urdu ${Nu
 Begin each reply with exactly one emotion tag: [EMOTION:CALM], [EMOTION:HAPPY], [EMOTION:SAD], [EMOTION:ANGRY], [EMOTION:EXCITED], [EMOTION:WHISPER], [EMOTION:ROMANTIC], or [EMOTION:SERIOUS]. Default tag: [EMOTION:${defaultEmotion}]. Keep responses voice-friendly and concise.`;
   try {
     const result = await generate(context.env, transcript, system);
-    return Response.json({ text: result.text });
+    return Response.json({ text: result.text, provider: result.provider, grounded: result.grounded });
   } catch (error) { return errorResponse(error); }
 };
