@@ -344,16 +344,37 @@ export function HologramPanel({
 
         <button
           type="button"
-          onClick={() => {
-            if (voiceState === 'LISTENING') {
-              stopListening();
-            } else {
+          onPointerDown={(event) => {
+            if (voiceState !== 'LISTENING') {
+              event.currentTarget.setPointerCapture(event.pointerId);
               startListening();
             }
           }}
-          aria-label={voiceState === 'LISTENING' ? 'Finish speaking' : 'Toggle microphone'}
+          onPointerUp={() => {
+            if (voiceState === 'LISTENING') stopListening();
+          }}
+          onPointerCancel={() => {
+            if (voiceState === 'LISTENING') stopListening();
+          }}
+          onKeyDown={(event) => {
+            if ((event.key === ' ' || event.key === 'Enter') && !event.repeat && voiceState !== 'LISTENING') {
+              event.preventDefault();
+              startListening();
+            }
+          }}
+          onKeyUp={(event) => {
+            if ((event.key === ' ' || event.key === 'Enter') && voiceState === 'LISTENING') {
+              event.preventDefault();
+              stopListening();
+            }
+          }}
+          onBlur={() => {
+            if (voiceState === 'LISTENING') stopListening();
+          }}
+          aria-label="Hold to talk; release to send"
           aria-pressed={voiceState === 'LISTENING'}
-          className={`inline-flex items-center justify-center w-11 h-11 rounded-full border transition-colors duration-state-change ${
+          title="Hold to talk — release to send"
+          className={`touch-none select-none inline-flex items-center justify-center w-11 h-11 rounded-full border transition-colors duration-state-change ${
             voiceState === 'LISTENING'
               ? 'bg-skills text-on-skills border-skills'
               : 'bg-primary-container border-primary text-primary hover:bg-primary hover:text-on-primary'
