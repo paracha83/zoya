@@ -51,7 +51,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
   voiceState: 'IDLE',
   activeCharacter: null,
   activeEmotion: 'CALM',
-  conversationId: 'conv-initial',
+  conversationId: null,
   messages: [],
   liveCaption: '',
   audioLevel: 0,
@@ -60,14 +60,19 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
   lastThinkingSummary: null,
 
   hydrate: async () => {
-    const [settings, chars] = await Promise.all([getUserSettings(), listCharacters()]);
+    const [settings, chars, conversations] = await Promise.all([
+      getUserSettings(),
+      listCharacters(),
+      listConversations(),
+    ]);
     const selected =
       chars.find((c) => c.id === settings.active_character_id) ?? chars[0] ?? null;
-    const convId = get().conversationId ?? 'conv-initial';
-    const msgs = await listMessages(convId);
+    const convId = get().conversationId ?? conversations[0]?.id ?? null;
+    const msgs = await listMessages(convId ?? undefined);
     set({
       activeCharacter: selected,
       activeEmotion: selected?.default_emotion ?? 'CALM',
+      conversationId: convId,
       messages: msgs,
     });
   },
