@@ -178,7 +178,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
           if (!text) continue;
           const confidence = Number(item?.confidence);
           if (event.results[i].isFinal) {
-            if (!Number.isFinite(confidence) || confidence === 0 || confidence >= 0.38) finalTranscript += text + ' ';
+            if (!Number.isFinite(confidence) || confidence === 0 || confidence >= 0.72) finalTranscript += text + ' ';
           } else {
             interimTranscript += text + ' ';
           }
@@ -199,7 +199,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
         if (isCurrent) activeRecognition = null;
         if (!isCurrent) return;
         const text = finalTranscript.trim();
-        if (text.length >= 2 && get().voiceState === 'LISTENING') void get().sendUtterance(text);
+        if (text.length >= 4 && get().voiceState === 'LISTENING') void get().sendUtterance(text);
         else if (get().voiceState === 'LISTENING') set({ voiceState: 'IDLE', liveCaption: 'No clear speech detected. Try again.' });
       };
       rec.start();
@@ -266,7 +266,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
     try {
       const { thinkingMode, liveGeminiMode } = useUiModeStore.getState();
       const provider = getAiProvider(liveGeminiMode);
-      const history = get().messages.slice(-8).map((m) => ({
+      const history = get().messages.slice(-4).map((m) => ({
         role: m.sender_type === 'user' ? ('user' as const) : ('assistant' as const),
         content: m.content,
         characterName: m.character_name ?? undefined,
