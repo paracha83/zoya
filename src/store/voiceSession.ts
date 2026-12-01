@@ -45,6 +45,7 @@ interface VoiceSessionStore {
 
 let activeRecognition: { stop: () => void } | null = null;
 let activeAbort = false;
+let submitRecognizedSpeech = false;
 
 export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
   voiceState: 'IDLE',
@@ -151,7 +152,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       try { oldRecognition.stop(); } catch {}
     }
     if (get().voiceState === 'SPEAKING' || get().voiceState === 'THINKING') get().interrupt();
-    set({ voiceState: 'LISTENING', micPermissionError: null, liveCaption: 'Listening… tap the mic to send when finished.' });
+    submitRecognizedSpeech = false;
+    set({ voiceState: 'LISTENING', micPermissionError: null, liveCaption: 'Listening… tap the mic again to finish.' });
 
     const win = window as unknown as {
       SpeechRecognition?: new () => any;
@@ -166,7 +168,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       const rec = new SpeechRec();
       rec.lang = 'en-IN';
       rec.interimResults = true;
-      rec.continuous = false;
+      rec.continuous = true;
       activeRecognition = rec;
       let finalTranscript = '';
       let interimTranscript = '';
@@ -199,8 +201,10 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
         if (isCurrent) activeRecognition = null;
         if (!isCurrent) return;
         const text = finalTranscript.trim();
-        if (text.length >= 4 && get().voiceState === 'LISTENING') void get().sendUtterance(text);
-        else if (get().voiceState === 'LISTENING') set({ voiceState: 'IDLE', liveCaption: 'No clear speech detected. Try again.' });
+        const shouldSubmit = submitRecognizedSpeech;
+        submitRecognizedSpeech = false;
+        if (shouldSubmit && text.length >= 4 && get().voiceState === 'LISTENING') void get().sendUtterance(text);
+        else if (get().voiceState === 'LISTENING') set({ voiceState: 'IDLE', liveCaption: text || 'Listening stopped. Tap the mic to try again.' });
       };
       rec.start();
     } catch (err) {
@@ -211,10 +215,11 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   stopListening: () => {
     if (activeRecognition) {
+      submitRecognizedSpeech = true;
       try { activeRecognition.stop(); } catch {}
       return;
     }
-    if (get().voiceState === 'LISTENING') set({ voiceState: 'IDLE' });
+    if (get().voiceState === 'LISTENING') set({ voiceState: 'IDLE', liveCaption: 'Listening stopped.' });
   },
 
   sendUtterance: async (rawText: string) => {
