@@ -70,6 +70,20 @@ async function ensureUserBootstrap(): Promise<void> {
         if (seedError) return;
       }
 
+      // Add built-in subject teachers for existing accounts without replacing user-created characters.
+      const teacherRows = snapshot.characters
+        .filter((character) => character.id.startsWith('char-teacher-'))
+        .map((character) => ({
+          ...character,
+          id: `${user.id}-${character.id}`,
+          user_id: user.id,
+          voice_id: character.voice_id ? `${user.id}-${character.voice_id}` : null,
+        }));
+      const { error: teacherError } = await supabase!
+        .from('characters')
+        .upsert(teacherRows, { onConflict: 'id', ignoreDuplicates: true });
+      if (teacherError) console.warn('Could not seed built-in teachers:', teacherError);
+
       const { data: settings } = await supabase!
         .from('user_settings')
         .select('user_id')
