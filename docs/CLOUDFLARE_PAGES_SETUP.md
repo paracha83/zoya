@@ -20,7 +20,7 @@ Optional Gemini secret:
 Recommended non-secret values:
 - `GEMINI_MODEL=gemini-2.5-flash`
 - `GEMINI_TTS_MODEL=gemini-2.5-flash-preview-tts`
-- `GEMINI_IMAGE_MODEL=gemini-2.5-flflash-image`
+- `GEMINI_IMAGE_MODEL=gemini-2.5-flash-image`
 
 Supabase settings:
 - `SUPABASE_URL`
