@@ -19,14 +19,23 @@ export async function verifySupabaseJwt(
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
     return { authorized: false, token: null, error: 'Supabase server environment not configured' };
   }
-  const resp = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      apikey: env.SUPABASE_ANON_KEY,
-    },
-  });
+  let resp: Response;
+  try {
+    resp = await fetch(`${env.SUPABASE_URL.replace(/\\/$/, '')}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: env.SUPABASE_ANON_KEY,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    return { authorized: false, token: null, error: 'Supabase Auth is temporarily unreachable. Check the Supabase URL and try again.' };
+  }
+  if (resp.status === 401 || resp.status === 403) {
+    return { authorized: false, token: null, error: 'Your session has expired. Sign in again.' };
+  }
   if (!resp.ok) {
-    return { authorized: false, token: null, error: 'Invalid or expired session token' };
+    return { authorized: false, token: null, error: `Supabase Auth validation failed (${resp.status}).` };
   }
   return { authorized: true, token };
 }
