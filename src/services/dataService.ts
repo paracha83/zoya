@@ -70,6 +70,16 @@ async function ensureUserBootstrap(): Promise<void> {
         if (seedError) return;
       }
 
+      const voiceRows = snapshot.voices.map((voice) => ({
+        ...voice,
+        id: `${user.id}-${voice.id}`,
+        user_id: user.id,
+      }));
+      const { error: builtInVoiceError } = await supabase!
+        .from('voices')
+        .upsert(voiceRows, { onConflict: 'id', ignoreDuplicates: true });
+      if (builtInVoiceError) console.warn('Could not seed built-in voices:', builtInVoiceError);
+
       // Add built-in subject teachers for existing accounts without replacing user-created characters.
       const teacherRows = snapshot.characters
         .filter((character) => character.id.startsWith('char-teacher-'))
@@ -177,6 +187,7 @@ export async function listVoices(): Promise<VoicePreset[]> {
 }
 
 export async function listCharacters(): Promise<Character[]> {
+  await ensureUserBootstrap();
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
       .from('characters')
