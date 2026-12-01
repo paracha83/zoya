@@ -9,7 +9,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
   const topics = Array.isArray(body?.topics) ? body.topics.slice(0, 6).map((t: unknown) => String(t).slice(0,100)) : ['Technology'];
   const prompt = `Generate 3 concise daily briefing items for these topics: ${topics.join(', ')}. Return ONLY valid JSON array. Each item must contain topic, title, summary, source_name, source_url, category. Do not invent source URLs; if no verified URL is available, use an empty string. Keep each summary under 90 words.`;
   try {
-    const result = await generate(context.env, prompt, 'Create concise, useful daily brief items. Output valid JSON only.');
+    const result = await generate(context.env, prompt, 'Create concise, useful daily brief items. Output valid JSON only. Use web search grounding to find current items and verified sources.', true);
     const cleaned = result.text.replace(/^\s*```(?:json)?/i,'').replace(/```\s*$/,'').trim();
     const parsed = JSON.parse(cleaned);
     if (!Array.isArray(parsed)) throw new Error('Brief provider returned an unexpected format.');
