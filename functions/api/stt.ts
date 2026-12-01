@@ -1,10 +1,10 @@
 import { verifySupabaseJwt } from './_auth';
-import { configured, generate, errorResponse, type GeminiEnv } from './_gemini';
+import { errorResponse, type GeminiEnv } from './_gemini';
 interface Env extends GeminiEnv { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string; }
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
   const auth = await verifySupabaseJwt(context.request, context.env);
   if (!auth.authorized) return Response.json({ error: auth.error }, { status: 401 });
-  if (!configured(context.env)) return Response.json({ error: 'GEMINI_API_KEY is missing in Cloudflare Pages secrets.' }, { status: 503 });
+  if (!context.env.GEMINI_API_KEY?.trim()) return Response.json({ error: 'Speech transcription is unavailable: configure the GEMINI_API_KEY secret in Cloudflare Pages Preview.' }, { status: 503 });
   let audio: File | null = null;
   try { audio = (await context.request.formData()).get('audio') as File | null; } catch {}
   if (!audio || audio.size === 0) return Response.json({ error: 'audio file is required' }, { status: 400 });
