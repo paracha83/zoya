@@ -60,16 +60,22 @@ export default function Settings() {
     pushToast('Settings updated.', 'success');
   };
 
-  const handleExportData = () => {
-    const json = exportAllOwnerData();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `awaaz-studio-export-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast('Exported all owner data as JSON.', 'success');
+  const handleExportData = async () => {
+    try {
+      const json = await exportAllOwnerData();
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `awaaz-studio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      pushToast('Downloaded your account data backup. Choose your USB drive as the save destination.', 'success');
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : 'Could not export your account data.', 'error');
+    }
   };
 
   const handleTestAudio = () => {
