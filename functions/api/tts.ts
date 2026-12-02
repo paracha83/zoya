@@ -22,3 +22,5 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
     return Response.json({audioBase64:part.inlineData.data,mimeType:part.inlineData.mimeType||'audio/L16;rate=24000',text});
   }catch(error){return errorResponse(error);}
 };
+
+export const onRequestGet = (context: { env: Env }) => Response.json({ configured: Boolean(context.env.GOOGLE_TTS_API_KEY?.trim()) });
