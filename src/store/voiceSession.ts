@@ -205,44 +205,6 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       // Speech synthesis unsupported in headless environment; keep UI state clean
     }
   },
-      const target = character ?? get().activeCharacter;
-      const voicePrefs = getVoicePreferences();
-      const availableVoices = window.speechSynthesis.getVoices();
-      const selectedVoice = resolveSpeechVoice(availableVoices, voicePrefs);
-      if (selectedVoice) utter.voice = selectedVoice;
-      utter.lang = voicePrefs.language;
-      // Pitch is a gentle fallback when the OS does not expose separate gendered Urdu voices.
-      if (!voicePrefs.voiceName && selectedVoice && !/female|woman|girl|male|man|boy|zira|david|zira|hazel|susan|asad|hamza/i.test(selectedVoice.name)) {
-        utter.pitch = voicePrefs.gender === 'female' ? 1.12 : 0.9;
-      }
-      utter.pitch = target?.voice_settings.pitch ?? 1.0;
-      utter.rate = target?.voice_settings.speed ?? 1.0;
-      if (emotion === 'EXCITED' || emotion === 'HAPPY') {
-        utter.rate = Math.min(1.3, utter.rate * 1.08);
-      } else if (emotion === 'CALM' || emotion === 'WHISPER') {
-        utter.rate = Math.max(0.75, utter.rate * 0.94);
-      }
-      utter.onend = () => {
-        if (get().voiceState === 'SPEAKING') {
-          set((s) => ({
-            voiceState: transitionVoiceState(s.voiceState, { type: 'FINISH_SPEAKING' }),
-            audioLevel: 0,
-          }));
-        }
-      };
-      utter.onerror = () => {
-        if (get().voiceState === 'SPEAKING') {
-          set((s) => ({
-            voiceState: transitionVoiceState(s.voiceState, { type: 'FINISH_SPEAKING' }),
-            audioLevel: 0,
-          }));
-        }
-      };
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // Speech synthesis unsupported in headless environment; keep UI state clean
-    }
-  },
 
   startListening: () => {
     if (activeRecognition) {
