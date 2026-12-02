@@ -24,7 +24,7 @@ export default function Settings() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deleteStep, setDeleteStep] = useState(0);
-  const [serverHealth, setServerHealth] = useState<{ geminiConfigured: boolean; googleTtsConfigured?: boolean } | null>(null);
+  const [serverHealth, setServerHealth] = useState<{ geminiConfigured?: boolean; googleTtsConfigured?: boolean } | null>(null);
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voicePrefs, setVoicePrefs] = useState<VoicePreferences>(() => getVoicePreferences());
 
