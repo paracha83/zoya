@@ -130,9 +130,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   toggleMute: () => {
     const next = !get().isMuted;
-    if (next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    if (next && typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (next) activeSpeechAudio?.pause();
     set({ isMuted: next });
   },
 
