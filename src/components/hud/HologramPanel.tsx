@@ -104,7 +104,7 @@ export function HologramPanel({
       if (document.visibilityState === 'visible') void analyzeCamera({ automatic: true });
     }, 5 * 60 * 1000);
     return () => window.clearInterval(timer);
-  }, [showCamera, awarenessEnabled]);
+  }, [showCamera, awarenessEnabled, visionLoading]);
 
   const imgSrc =
     character?.avatar_path ||
