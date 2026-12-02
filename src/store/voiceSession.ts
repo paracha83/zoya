@@ -146,9 +146,9 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   speakText: (text, character, emotion) => {
     if (get().isMuted) return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (typeof window === 'undefined') return;
     try {
-      window.speechSynthesis.cancel();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       if (activeSpeechAudio) {
         activeSpeechAudio.pause();
         activeSpeechAudio = null;
@@ -159,8 +159,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       }
       const target = character ?? get().activeCharacter;
       const voicePrefs = getVoicePreferences();
-      // Prefer natural neural Urdu speech when the cloud provider is configured.
-      if (voicePrefs.language.startsWith('ur') && navigator.onLine) {
+      // Prefer neural cloud speech for Urdu, Hindi, and English when online; system speech remains the offline fallback.
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
         void (async () => {
           try {
             const { data } = await (await import('../lib/supabase')).supabase?.auth.getSession() ?? { data: { session: null } };
@@ -405,7 +405,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
       // Ensure SPEAKING resolves to IDLE even in environments without SpeechSynthesis onend
       setTimeout(() => {
-        if (get().voiceState === 'SPEAKING' && !window.speechSynthesis?.speaking) {
+        if (get().voiceState === 'SPEAKING' && !activeSpeechAudio?.paused && !activeSpeechAudio?.ended && window.speechSynthesis?.speaking) return;
+        if (get().voiceState === 'SPEAKING' && (!activeSpeechAudio || activeSpeechAudio.paused || activeSpeechAudio.ended) && !window.speechSynthesis?.speaking) {
           set({ voiceState: 'IDLE', audioLevel: 0 });
         }
       }, 2400);
