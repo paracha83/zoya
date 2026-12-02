@@ -666,10 +666,46 @@ export async function updateSkillTask(
 }
 
 export async function listProjects(): Promise<Project[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('projects').select('*').order('updated_at', { ascending: false });
+    if (error) throw error;
+    return (data || []) as Project[];
+  }
   return [...mockStore.getSnapshot().projects];
 }
 
+export async function ensureFilesProject(): Promise<Project> {
+  if (isSupabaseConfigured && supabase) {
+    const uid = await getActiveUserId();
+    if (!uid) throw new Error('Sign in before using cloud files.');
+    const { data: existing, error: lookupError } = await supabase
+      .from('projects').select('*').eq('user_id', uid).eq('kind', 'files').eq('name', 'My Files').maybeSingle();
+    if (lookupError) throw lookupError;
+    if (existing) return existing as Project;
+    const { data, error } = await supabase
+      .from('projects')
+      .insert({ user_id: uid, name: 'My Files', kind: 'files', description: 'Private files uploaded by the account owner.' })
+      .select('*').single();
+    if (error) throw error;
+    return data as Project;
+  }
+  let project = mockStore.getSnapshot().projects.find((item) => item.kind === 'files');
+  if (!project) {
+    const now = mockStore.stamp();
+    project = { id: makeId('project'), user_id: DEMO_OWNER_ID, name: 'My Files', kind: 'files', description: 'Private files on this device.', created_at: now, updated_at: now };
+    mockStore.update((d) => { d.projects.push(project!); });
+  }
+  return project;
+}
+
 export async function listProjectFiles(projectId?: string): Promise<ProjectFile[]> {
+  if (isSupabaseConfigured && supabase) {
+    let query = supabase.from('project_files').select('*').order('updated_at', { ascending: false });
+    if (projectId) query = query.eq('project_id', projectId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data || []) as ProjectFile[];
+  }
   const files = mockStore.getSnapshot().projectFiles;
   return projectId ? files.filter((f) => f.project_id === projectId) : [...files];
 }
@@ -680,44 +716,79 @@ export async function saveProjectFile(
   content: string
 ): Promise<ProjectFile> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
-  const cleanPath = path.replace(/^\/+/, '');
+  const cleanPath = path.replace(/\\/g, '/').replace(/^\\/+/, '').replace(/(^|\\/)\\.\\.(?=\\/|$)/g, '').trim();
+  if (!cleanPath || cleanPath.length > 240) throw new Error('Enter a valid file path (max 240 characters).');
   const ext = cleanPath.split('.').pop() || 'txt';
   const size = new Blob([content]).size;
+  if (size > 512 * 1024) throw new Error('Text files created here must be 512 KB or smaller. Import larger files from your device.');
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('project_files').upsert({
+      project_id: projectId, user_id: uid, path: cleanPath, file_type: ext, size_bytes: size, content, storage_path: null, updated_at: new Date().toISOString(),
+    }, { onConflict: 'project_id,path' }).select('*').single();
+    if (error) throw error;
+    return data as ProjectFile;
+  }
   let saved!: ProjectFile;
   mockStore.update((d) => {
     const now = mockStore.stamp();
-    const existing = d.projectFiles.find(
-      (f) => f.project_id === projectId && f.path === cleanPath
-    );
+    const existing = d.projectFiles.find((f) => f.project_id === projectId && f.path === cleanPath);
     if (existing) {
-      existing.content = content;
-      existing.size_bytes = size;
-      existing.file_type = ext;
-      existing.updated_at = now;
-      saved = existing;
-      return;
+      existing.content = content; existing.size_bytes = size; existing.file_type = ext; existing.updated_at = now; saved = existing; return;
     }
-    saved = {
-      id: makeId('file'),
-      project_id: projectId,
-      user_id: uid,
-      path: cleanPath,
-      file_type: ext,
-      size_bytes: size,
-      content,
-      storage_path: null,
-      created_at: now,
-      updated_at: now,
-    };
+    saved = { id: makeId('file'), project_id: projectId, user_id: uid, path: cleanPath, file_type: ext, size_bytes: size, content, storage_path: null, created_at: now, updated_at: now };
     d.projectFiles.push(saved);
   });
   return saved;
 }
 
-export async function deleteProjectFile(id: string): Promise<void> {
-  mockStore.update((d) => {
-    d.projectFiles = d.projectFiles.filter((f) => f.id !== id);
+export async function uploadProjectAsset(file: File, projectId: string): Promise<ProjectFile> {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Cloud file uploads require a connected Supabase account.');
+  if (file.size === 0) throw new Error('The selected file is empty.');
+  if (file.size > 25 * 1024 * 1024) throw new Error('Files must be 25 MB or smaller for this upload flow.');
+  const uid = await getActiveUserId();
+  if (!uid) throw new Error('Sign in before uploading files.');
+  const safeName = file.name.replace(/[\\\\/:*?"<>|\\x00-\\x1f]/g, '_').slice(0, 180) || 'upload.bin';
+  const objectPath = `${uid}/${projectId}/${crypto.randomUUID()}-${safeName}`;
+  const { error: uploadError } = await supabase.storage.from('awaaz-assets').upload(objectPath, file, {
+    contentType: file.type || 'application/octet-stream', upsert: false,
   });
+  if (uploadError) throw uploadError;
+  const ext = safeName.includes('.') ? safeName.split('.').pop()!.toLowerCase() : 'bin';
+  const textLike = file.type.startsWith('text/') || /\\.(txt|md|json|js|jsx|ts|tsx|css|html|csv|xml|ya?ml|log)$/i.test(safeName);
+  let content: string | null = null;
+  if (textLike && file.size <= 512 * 1024) content = await file.text();
+  const { data, error } = await supabase.from('project_files').insert({
+    project_id: projectId, user_id: uid, path: safeName, file_type: ext, size_bytes: file.size, content, storage_path: objectPath,
+  }).select('*').single();
+  if (error) {
+    await supabase.storage.from('awaaz-assets').remove([objectPath]);
+    throw error;
+  }
+  return data as ProjectFile;
+}
+
+export async function downloadProjectFile(file: ProjectFile): Promise<Blob> {
+  if (file.storage_path && supabase) {
+    const { data, error } = await supabase.storage.from('awaaz-assets').download(file.storage_path);
+    if (error) throw error;
+    return data;
+  }
+  return new Blob([file.content ?? ''], { type: 'text/plain;charset=utf-8' });
+}
+
+export async function deleteProjectFile(id: string): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { data: file, error: lookupError } = await supabase.from('project_files').select('storage_path').eq('id', id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (file?.storage_path) {
+      const { error } = await supabase.storage.from('awaaz-assets').remove([file.storage_path]);
+      if (error) throw error;
+    }
+    const { error } = await supabase.from('project_files').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  mockStore.update((d) => { d.projectFiles = d.projectFiles.filter((f) => f.id !== id); });
 }
 
 export async function listGeneratedImages(): Promise<GeneratedImage[]> {
