@@ -170,7 +170,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
                 'Content-Type': 'application/json',
                 ...(data.session?.access_token ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
               },
-              body: JSON.stringify({ text, gender: voicePrefs.gender, language: 'ur-IN' }),
+              body: JSON.stringify({ text, gender: voicePrefs.gender, voiceName: voicePrefs.voiceName || undefined, language: 'ur-PK' }),
             });
             if (response.ok) {
               const payload = await response.json() as { audioBase64?: string; mimeType?: string };
@@ -258,7 +258,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
           if (!text) continue;
           const confidence = Number(item?.confidence);
           if (event.results[i].isFinal) {
-            if (!Number.isFinite(confidence) || confidence === 0 || confidence >= 0.72) finalTranscript += text + ' ';
+            if (!Number.isFinite(confidence) || confidence === 0 || confidence >= 0.38) finalTranscript += text + ' ';
           } else {
             interimTranscript += text + ' ';
           }
