@@ -9,7 +9,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
   const text=String(body?.text||'').trim();
   if(!text || text.length>4000) return Response.json({error:'text must be 1-4000 characters.'},{status:400});
   const model=context.env.GEMINI_TTS_MODEL?.trim()||'gemini-2.5-flash-preview-tts';
-  const voice=String(body?.voiceName||'Kore').trim();
+  const voice=String(body?.voiceName || (body?.gender === 'male' ? 'Achird' : 'Achernar')).trim();
   try{
     const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
       method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':context.env.GEMINI_API_KEY!},
@@ -23,4 +23,4 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
   }catch(error){return errorResponse(error);}
 };
 
-export const onRequestGet = (context: { env: Env }) => Response.json({ configured: Boolean(context.env.GOOGLE_TTS_API_KEY?.trim()) });
+export const onRequestGet = (context: { env: Env }) => Response.json({ configured: Boolean(context.env.GEMINI_API_KEY?.trim()) });
