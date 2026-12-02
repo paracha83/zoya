@@ -13,12 +13,14 @@ export async function generate(env: GeminiEnv, prompt: string, systemInstruction
   const key = env.GEMINI_API_KEY?.trim();
   if (!key) {
     if (!env.AI) throw new Error("No AI provider configured. Add a Workers AI binding named AI in Cloudflare Pages.");
-    const model = "@cf/meta/llama-3.1-8b-instruct";
+    // Qwen is substantially better at multilingual conversational turns than the previous
+    // small Llama fallback, especially for Urdu/Hinglish code-switching.
+    const model = "@cf/qwen/qwen3.8-27b";
     const messages = [
       ...(systemInstruction ? [{ role: "system", content: systemInstruction + (useSearch ? " Do not claim to have performed live web searches; state uncertainty and avoid fabricated citations or URLs." : "") }] : []),
       { role: "user", content: prompt },
     ];
-    const data = await env.AI.run(model, { messages, max_tokens: 220, temperature: 0.35 });
+    const data = await env.AI.run(model, { messages, max_tokens: 320, temperature: 0.62 });
     const text = String(data?.response ?? data?.choices?.[0]?.message?.content ?? "").trim();
     if (!text) throw new Error("Cloudflare Workers AI returned an empty response.");
     return { text, grounding: undefined, provider: "cloudflare-workers-ai", grounded: false };
