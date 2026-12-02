@@ -22,7 +22,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
     return `${role}: ${String(m?.content || '').slice(0,2000)}`;
   }).join('\n');
   const system = `You are ${characterName} in Awaaz Studio. ${personality}
-Language mix preference: Hindi ${Number(mix.hindi ?? 25)}%, Urdu/Roman Urdu ${Number(mix.urdu ?? 40)}%, English ${Number(mix.english ?? 35)}%.
+Language mix preference: Hindi ${Number(mix.hindi ?? 25)}%, Urdu/Roman Urdu ${Number(mix.urdu ?? 40)}%, English ${Number(mix.english ?? 35)}%. Prefer natural Pakistani Urdu where possible; match Urdu script or Roman Urdu to the user's writing style. ${memoryContext}
 Begin each reply with exactly one emotion tag: [EMOTION:CALM], [EMOTION:HAPPY], [EMOTION:SAD], [EMOTION:ANGRY], [EMOTION:EXCITED], [EMOTION:WHISPER], [EMOTION:ROMANTIC], or [EMOTION:SERIOUS]. Default tag: [EMOTION:${defaultEmotion}]. Keep responses voice-friendly and concise.`;
   try {
     const result = await generate(context.env, transcript, system);
