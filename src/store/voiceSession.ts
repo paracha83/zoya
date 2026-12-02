@@ -322,10 +322,11 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       content: text,
     });
 
+    const settings = await getUserSettings();
     // Only save memory when the user explicitly asks Zoya to remember a non-sensitive preference or fact.
     const explicitMemory = /(?:remember this|please remember|remember that|yaad rakhna|یاد رکھنا|याद रखना|save this preference|میری پسند|meri pasand)/i.test(text);
     const sensitiveMemory = /password|passcode|otp|credit card|bank account|medical|diagnos|medicine|sexual|religion|political|cnic|passport/i.test(text);
-    if (explicitMemory && !sensitiveMemory && text.length <= 240) {
+    if (settings.learn_automatically && explicitMemory && !sensitiveMemory && text.length <= 240) {
       try { await addMemory('fact', text, 'auto'); } catch (error) { console.warn('Could not save explicit memory:', error); }
     }
 
@@ -338,7 +339,6 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
     try {
       const { thinkingMode, liveGeminiMode } = useUiModeStore.getState();
       const provider = getAiProvider(liveGeminiMode);
-      const settings = await getUserSettings();
       const memoryItems = settings.learn_automatically ? await listMemories() : [];
       const memories = memoryItems.slice(0, 12).map((item) => item.content);
       const history = get().messages.slice(-8).map((m) => ({
