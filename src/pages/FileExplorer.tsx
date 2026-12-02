@@ -1,12 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { HudShell } from '../components/hud/HudShell';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import {
   deleteProjectFile,
+  downloadProjectFile,
+  ensureFilesProject,
   listProjectFiles,
   saveProjectFile,
+  uploadProjectAsset,
 } from '../services/dataService';
 import { useToastStore } from '../store/toastStore';
 import type { ProjectFile } from '../types/db';
@@ -22,6 +25,8 @@ export default function FileExplorer() {
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [newPath, setNewPath] = useState('src/notes.txt');
   const [newContent, setNewContent] = useState('Created inside Awaaz Studio Files.');
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = async () => {
     const all = await listProjectFiles();
@@ -55,18 +60,64 @@ export default function FileExplorer() {
   const handleCreateFile = async (e: FormEvent) => {
     e.preventDefault();
     if (!newPath.trim()) return;
-    const saved = await saveProjectFile('proj-orbital', newPath.trim(), newContent);
-    setNewModalOpen(false);
-    await refresh();
-    setSelectedId(saved.id);
-    pushToast(`Created ${saved.path}`, 'success');
+    try {
+      const project = await ensureFilesProject();
+      const saved = await saveProjectFile(project.id, newPath.trim(), newContent);
+      setNewModalOpen(false);
+      await refresh();
+      setSelectedId(saved.id);
+      pushToast(`Created ${saved.path}`, 'success');
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : 'Could not create file.', 'error');
+    }
+  };
+
+  const handleImportFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!selected.length) return;
+    setUploading(true);
+    try {
+      const project = await ensureFilesProject();
+      let lastUploaded: ProjectFile | null = null;
+      for (const file of selected) lastUploaded = await uploadProjectAsset(file, project.id);
+      await refresh();
+      if (lastUploaded) setSelectedId(lastUploaded.id);
+      pushToast(`Uploaded ${selected.length} file${selected.length === 1 ? '' : 's'} to your private cloud files.`, 'success');
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : 'File upload failed.', 'error');
+      await refresh().catch(() => undefined);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDownload = async (file: ProjectFile) => {
+    try {
+      const blob = await downloadProjectFile(file);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = file.path.split('/').pop() || 'download';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      pushToast(`Downloaded ${file.path}.`, 'success');
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : 'Could not download file.', 'error');
+    }
   };
 
   const handleDelete = async (id: string) => {
-    await deleteProjectFile(id);
-    if (selectedId === id) setSelectedId(null);
-    await refresh();
-    pushToast('File deleted.', 'info');
+    try {
+      await deleteProjectFile(id);
+      if (selectedId === id) setSelectedId(null);
+      await refresh();
+      pushToast('File deleted.', 'info');
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : 'Could not delete file.', 'error');
+    }
   };
 
   return (
