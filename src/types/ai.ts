@@ -14,6 +14,7 @@ export interface ChatRequest {
   language?: string;
   thinkingMode?: boolean;
   onToken?: (chunk: string) => void;
+  memories?: string[];
 }
 
 export interface ChatResponse {
