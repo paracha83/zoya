@@ -5,7 +5,7 @@ interface Env extends GeminiEnv { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: str
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
   const auth = await verifySupabaseJwt(context.request, context.env);
   if (!auth.authorized) return Response.json({ error: auth.error }, { status: 401 });
-  if (!configured(context.env)) return Response.json({ error: 'Workers AI binding AI is not configured in Cloudflare Pages.' }, { status: 503 });
+  if (!configured(context.env)) return Response.json({ error: 'Neither GEMINI_API_KEY nor the Cloudflare Workers AI binding AI is configured for this environment.' }, { status: 503 });
   const body = await context.request.json().catch(() => null) as any;
   if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 40)
     return Response.json({ error: 'messages must be a non-empty array (max 40).' }, { status: 400 });
