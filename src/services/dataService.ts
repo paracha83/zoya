@@ -919,8 +919,32 @@ export async function decideUpdateProposal(
   });
 }
 
-export function exportAllOwnerData(): string {
-  return JSON.stringify(mockStore.getSnapshot(), null, 2);
+export async function exportAllOwnerData(): Promise<string> {
+  if (!isSupabaseConfigured || !supabase) {
+    return JSON.stringify(mockStore.getSnapshot(), null, 2);
+  }
+  const uid = await getActiveUserId();
+  if (!uid) throw new Error('Sign in before exporting your cloud data.');
+  const tables = [
+    'profiles', 'user_settings', 'voices', 'characters', 'conversations',
+    'conversation_characters', 'messages', 'memories', 'notes', 'brief_topics',
+    'briefs', 'search_history', 'user_skills', 'skill_tasks', 'projects',
+    'project_files', 'generated_images', 'gestures', 'model_configs',
+    'update_proposals', 'update_history',
+  ] as const;
+  const entries = await Promise.all(tables.map(async (table) => {
+    const { data, error } = await supabase!.from(table).select('*');
+    if (error) throw new Error('Could not export ' + table + ': ' + error.message);
+    return [table, data || []] as const;
+  }));
+  return JSON.stringify({
+    format: 'awaaz-studio-owner-export',
+    version: 1,
+    exported_at: new Date().toISOString(),
+    user_id: uid,
+    data: Object.fromEntries(entries),
+    note: 'Cloud file binary objects remain in the private awaaz-assets bucket; project_files includes their storage paths. Download those files individually from File Explorer for a complete binary backup.',
+  }, null, 2);
 }
 
 export function resetAllOwnerData(): void {
