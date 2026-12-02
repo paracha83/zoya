@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$appUrl = 'https://fix-cloudflare-api-providers.zoya-f0f.pages.dev/'
+$appUrl = 'https://b645a80e.zoya-f0f.pages.dev/'
 $edgeCandidates = @(
   "$env:ProgramFiles(x86)\Microsoft\Edge\Application\msedge.exe",
   "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
