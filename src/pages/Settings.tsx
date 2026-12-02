@@ -24,7 +24,7 @@ export default function Settings() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deleteStep, setDeleteStep] = useState(0);
-  const [serverHealth, setServerHealth] = useState<{ geminiConfigured: boolean } | null>(null);
+  const [serverHealth, setServerHealth] = useState<{ geminiConfigured: boolean; googleTtsConfigured?: boolean } | null>(null);
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voicePrefs, setVoicePrefs] = useState<VoicePreferences>(() => getVoicePreferences());
 
@@ -39,10 +39,8 @@ export default function Settings() {
         .then(setDevices)
         .catch(() => setDevices([]));
     }
-    void fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setServerHealth(d))
-      .catch(() => setServerHealth(null));
+    void Promise.all([fetch('/api/health').then((r) => (r.ok ? r.json() : null)).catch(() => null), fetch('/api/tts').then((r) => (r.ok ? r.json() : null)).catch(() => null)])
+      .then(([health, tts]) => setServerHealth({ ...(health || {}), googleTtsConfigured: Boolean(tts?.configured) }));
     return () => window.speechSynthesis?.removeEventListener?.('voiceschanged', loadVoices);
   }, []);
 
@@ -85,7 +83,8 @@ export default function Settings() {
 
   const services = [
     { name: 'Speech (STT)', connected: true },
-    { name: 'Voice (Original TTS)', connected: true },
+    { name: 'System Voice (Windows / Browser)', connected: availableVoices.length > 0 },
+    { name: 'Premium Urdu Neural Voice', connected: Boolean(serverHealth?.googleTtsConfigured) },
     { name: 'AI Core (Gemini / Mock)', connected: !liveGeminiMode || Boolean(serverHealth?.geminiConfigured) },
     { name: 'Web Search', connected: true },
     { name: 'Image Generation', connected: true },
