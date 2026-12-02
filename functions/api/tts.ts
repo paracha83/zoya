@@ -13,7 +13,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
   try{
     const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
       method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':context.env.GEMINI_API_KEY!},
-      body:JSON.stringify({contents:[{parts:[{text:text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}})
+      body:JSON.stringify({contents:[{parts:[{text:`Speak in a warm, natural, conversational Pakistani Urdu accent. Read the following text exactly without translating or adding words: ${text}`}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{languageCode:'ur-PK',voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}})
     });
     const data=await response.json().catch(()=>({})) as any;
     if(!response.ok) throw new Error(data?.error?.message||`TTS failed (${response.status})`);
