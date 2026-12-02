@@ -28,7 +28,7 @@ async function generateWithWorkersAI(
     }] : []),
     { role: 'user', content: prompt },
   ];
-  const data = await env.AI.run(model, { messages, max_tokens: 420, temperature: 0.62 });
+  const data = await env.AI.run(model, { messages, max_tokens: 1400, temperature: 0.62 });
   const text = String(data?.response ?? data?.choices?.[0]?.message?.content ?? '').trim();
   if (!text) throw new Error('Cloudflare Workers AI returned an empty response.');
   return { text, grounding: undefined, provider: 'cloudflare-workers-ai', grounded: false };
