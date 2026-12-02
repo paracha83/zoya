@@ -28,6 +28,7 @@ export const gatewayAiProvider: AiProvider = {
         languageMix: req.character.language_mix,
         defaultEmotion: req.character.default_emotion,
         thinkingMode: Boolean(req.thinkingMode),
+        memories: req.memories ?? [],
       }),
     });
 
