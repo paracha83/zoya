@@ -173,7 +173,25 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
               body: JSON.stringify({ text, gender: voicePrefs.gender, language: 'ur-IN' }),
             });
             if (response.ok) {
-              const blob = await response.blob();
+              const payload = await response.json() as { audioBase64?: string; mimeType?: string };
+              if (!payload.audioBase64) throw new Error('TTS response did not contain audio.');
+              const binary = Uint8Array.from(atob(payload.audioBase64), (char) => char.charCodeAt(0));
+              const mime = payload.mimeType || 'audio/L16;rate=24000';
+              let blob: Blob;
+              if (mime.toLowerCase().startsWith('audio/l16') || mime.toLowerCase().startsWith('audio/pcm')) {
+                const sampleRate = Number(mime.match(/rate=(\\d+)/i)?.[1] || 24000);
+                const wav = new ArrayBuffer(44 + binary.length);
+                const view = new DataView(wav);
+                const write = (offset: number, value: string) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
+                write(0, 'RIFF'); view.setUint32(4, 36 + binary.length, true); write(8, 'WAVE'); write(12, 'fmt ');
+                view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+                view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+                view.setUint16(32, 2, true); view.setUint16(34, 16, true); write(36, 'data'); view.setUint32(40, binary.length, true);
+                new Uint8Array(wav, 44).set(binary);
+                blob = new Blob([wav], { type: 'audio/wav' });
+              } else {
+                blob = new Blob([binary], { type: mime });
+              }
               activeSpeechUrl = URL.createObjectURL(blob);
               const audio = new Audio(activeSpeechUrl);
               activeSpeechAudio = audio;
