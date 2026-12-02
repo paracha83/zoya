@@ -52,8 +52,10 @@ let activeAbort = false;
 let submitRecognizedSpeech = false;
 let activeSpeechAudio: HTMLAudioElement | null = null;
 let activeSpeechUrl: string | null = null;
+let activeSpeechRequestId = 0;
+let activeSpeechPending = false;
 
-function speakWithSystemVoice(text: string, target: Character | null | undefined, emotion?: EmotionTag) {
+function speakWithSystemVoice(text: string, target: Character | null | undefined, emotion?: EmotionTag, requestId?: number) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     const utter = new SpeechSynthesisUtterance(text);
@@ -67,10 +69,10 @@ function speakWithSystemVoice(text: string, target: Character | null | undefined
     if (emotion === 'EXCITED' || emotion === 'HAPPY') utter.rate = Math.min(1.3, utter.rate * 1.08);
     else if (emotion === 'CALM' || emotion === 'WHISPER') utter.rate = Math.max(0.75, utter.rate * 0.94);
     utter.onend = () => {
-      if (get().voiceState === 'SPEAKING') set({ voiceState: 'IDLE', audioLevel: 0 });
+      if ((requestId === undefined || requestId === activeSpeechRequestId) && get().voiceState === 'SPEAKING') set({ voiceState: 'IDLE', audioLevel: 0 });
     };
     utter.onerror = () => {
-      if (get().voiceState === 'SPEAKING') set({ voiceState: 'IDLE', audioLevel: 0 });
+      if ((requestId === undefined || requestId === activeSpeechRequestId) && get().voiceState === 'SPEAKING') set({ voiceState: 'IDLE', audioLevel: 0 });
     };
     window.speechSynthesis.speak(utter);
   } catch {
@@ -130,8 +132,12 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   toggleMute: () => {
     const next = !get().isMuted;
-    if (next && typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-    if (next) activeSpeechAudio?.pause();
+    if (next) {
+      activeSpeechRequestId += 1;
+      activeSpeechPending = false;
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      activeSpeechAudio?.pause();
+    }
     set({ isMuted: next });
   },
 
@@ -147,6 +153,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
   speakText: (text, character, emotion) => {
     if (get().isMuted) return;
     if (typeof window === 'undefined') return;
+    const requestId = ++activeSpeechRequestId;
+    activeSpeechPending = false;
     try {
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       if (activeSpeechAudio) {
@@ -161,9 +169,11 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       const voicePrefs = getVoicePreferences();
       // Prefer neural cloud speech for Urdu, Hindi, and English when online; system speech remains the offline fallback.
       if (typeof navigator !== 'undefined' && navigator.onLine) {
+        activeSpeechPending = true;
         void (async () => {
           try {
             const { data } = await (await import('../lib/supabase')).supabase?.auth.getSession() ?? { data: { session: null } };
+            if (requestId !== activeSpeechRequestId) return;
             const response = await fetch('/api/tts', {
               method: 'POST',
               headers: {
@@ -172,6 +182,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
               },
               body: JSON.stringify({ text, gender: voicePrefs.gender, voiceName: voicePrefs.voiceName || undefined, emotion: emotion || 'CALM' }),
             });
+            if (requestId !== activeSpeechRequestId) return;
+            if (!response.ok) throw new Error('Neural speech service unavailable (' + response.status + ').');
             if (response.ok) {
               const payload = await response.json() as { audioBase64?: string; mimeType?: string };
               if (!payload.audioBase64) throw new Error('TTS response did not contain audio.');
@@ -196,28 +208,36 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
               const audio = new Audio(activeSpeechUrl);
               activeSpeechAudio = audio;
               audio.onended = () => {
+                if (requestId !== activeSpeechRequestId) return;
+                activeSpeechPending = false;
                 if (activeSpeechUrl) URL.revokeObjectURL(activeSpeechUrl);
                 activeSpeechAudio = null;
                 activeSpeechUrl = null;
                 if (get().voiceState === 'SPEAKING') set({ voiceState: 'IDLE', audioLevel: 0 });
               };
               audio.onerror = () => {
+                if (requestId !== activeSpeechRequestId) return;
+                activeSpeechPending = false;
                 activeSpeechAudio = null;
                 if (activeSpeechUrl) URL.revokeObjectURL(activeSpeechUrl);
                 activeSpeechUrl = null;
-                speakWithSystemVoice(text, target, emotion);
+                speakWithSystemVoice(text, target, emotion, requestId);
               };
               await audio.play();
+              if (requestId !== activeSpeechRequestId) { audio.pause(); return; }
+              activeSpeechPending = false;
               return;
             }
           } catch (error) {
-            console.info('Cloud Urdu voice unavailable; using installed system voice.', error);
+            if (requestId !== activeSpeechRequestId) return;
+            activeSpeechPending = false;
+            console.info('Cloud neural voice unavailable; using installed system voice.', error);
           }
-          speakWithSystemVoice(text, target, emotion);
+          if (requestId === activeSpeechRequestId) speakWithSystemVoice(text, target, emotion, requestId);
         })();
         return;
       }
-      speakWithSystemVoice(text, target, emotion);
+      speakWithSystemVoice(text, target, emotion, requestId);
     } catch {
       // Speech synthesis unsupported in headless environment; keep UI state clean
     }
@@ -405,6 +425,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
       // Ensure SPEAKING resolves to IDLE even in environments without SpeechSynthesis onend
       setTimeout(() => {
+        if (activeSpeechPending) return;
         if (get().voiceState === 'SPEAKING' && !activeSpeechAudio?.paused && !activeSpeechAudio?.ended && window.speechSynthesis?.speaking) return;
         if (get().voiceState === 'SPEAKING' && (!activeSpeechAudio || activeSpeechAudio.paused || activeSpeechAudio.ended) && !window.speechSynthesis?.speaking) {
           set({ voiceState: 'IDLE', audioLevel: 0 });
@@ -419,6 +440,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   interrupt: () => {
     activeAbort = true;
+    activeSpeechRequestId += 1;
+    activeSpeechPending = false;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     activeSpeechAudio?.pause();
     set((s) => ({
@@ -429,6 +452,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   terminate: () => {
     activeAbort = true;
+    activeSpeechRequestId += 1;
+    activeSpeechPending = false;
     if (activeRecognition) {
       try {
         activeRecognition.stop();
