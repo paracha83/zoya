@@ -88,7 +88,7 @@ export function HologramPanel({
       const data = await res.json().catch(() => ({})) as { answer?: string; error?: string };
       if (!res.ok) throw new Error(data.error || `Vision API error (${res.status})`);
       const answer = data.answer || 'No visual answer returned.';
-      if (options.automatic && /^NO_CHECKIN\\b/i.test(answer.trim())) {
+      if (options.automatic && /^NO_CHECKIN\b/i.test(answer.trim())) {
         setVisionAnswer('No check-in needed right now.');
         return;
       }
