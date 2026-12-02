@@ -318,6 +318,10 @@ export default function Settings() {
                 <span>Use Live Server AI (/api/chat)</span>
               </label>
               <label className="inline-flex items-center gap-gutter-sm cursor-pointer font-body text-body-md text-on-surface">
+                <input type="checkbox" checked={settings.learn_automatically} onChange={(e) => void handleSave({ learn_automatically: e.target.checked })} className="rounded-xs border-outline bg-surface-container text-primary" />
+                <span>Learn from explicit remember requests</span>
+              </label>
+              <label className="inline-flex items-center gap-gutter-sm cursor-pointer font-body text-body-md text-on-surface">
                 <input
                   type="checkbox"
                   checked={thinkingMode}
