@@ -11,7 +11,7 @@ export const onRequestGet = (context: { env: Env }) => {
     workersAiConfigured,
     chatConfigured,
     searchConfigured: geminiConfigured,
-    neuralTtsConfigured: geminiConfigured,
+    neuralTtsConfigured: geminiConfigured || workersAiConfigured,
     sttConfigured: geminiConfigured,
     imageGenerationConfigured: geminiConfigured,
     visionConfigured: workersAiConfigured,
