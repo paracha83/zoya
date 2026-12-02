@@ -6,6 +6,7 @@ import {
   getUserSettings,
   listCharacters,
   listMessages,
+  listConversations,
   listMemories,
   addMemory,
   startConversation,
