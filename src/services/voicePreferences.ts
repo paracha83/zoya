@@ -38,7 +38,13 @@ export function resolveSpeechVoice(voices: SpeechSynthesisVoice[], prefs = getVo
     if (exact) return exact;
   }
   const languageVoices = voices.filter((voice) => voice.lang.toLowerCase().startsWith(prefs.language.toLowerCase().slice(0, 2)));
-  const candidates = languageVoices.length ? languageVoices : voices.filter((voice) => voice.lang.toLowerCase().startsWith('ur'));
+  const urduVoices = voices.filter((voice) => voice.lang.toLowerCase().startsWith('ur'));
+  // Many browsers do not ship an Urdu voice. Prefer an installed Hindi voice for Urdu text,
+  // then an Indian English voice, rather than silently ending with no selected voice.
+  const fallbackVoices = prefs.language.startsWith('ur')
+    ? voices.filter((voice) => voice.lang.toLowerCase().startsWith('hi'))
+    : voices.filter((voice) => voice.lang.toLowerCase().startsWith('en-in'));
+  const candidates = languageVoices.length ? languageVoices : urduVoices.length ? urduVoices : fallbackVoices.length ? fallbackVoices : voices;
   const genderTerms = prefs.gender === 'female'
     ? /female|woman|girl|zira|hazel|susan|heera|uzma|salma|sara|sana|ayesha|sadia/i
     : /male|man|boy|david|mark|guy|james|ryan|asad|hamza|rizwan|ahmed|daniel/i;
