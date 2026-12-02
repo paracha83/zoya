@@ -12,8 +12,6 @@ import { useToastStore } from '../store/toastStore';
 import type { ProjectFile } from '../types/db';
 import { extractDirectories, formatBytes } from '../utils/hudLogic';
 
-const QUOTA_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB display quota
-
 export default function FileExplorer() {
   const pushToast = useToastStore((s) => s.push);
 
@@ -86,8 +84,12 @@ export default function FileExplorer() {
           </div>
           <div className="flex items-center gap-gutter-sm">
             <span className="px-gutter-sm py-gutter-xs rounded-xs bg-skills-container border border-skills text-on-skills-container font-label text-label-sm uppercase">
-              INDEXED
+              PRIVATE CLOUD
             </span>
+            <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(event) => void handleImportFiles(event)} aria-label="Choose files from this device" />
+            <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()} className="hud-chamfer-sm px-gutter-md py-gutter-xs border border-primary text-primary font-label text-label-md uppercase disabled:opacity-50">
+              {uploading ? 'UPLOADING…' : 'IMPORT FROM DEVICE'}
+            </button>
             <button
               type="button"
               onClick={() => setNewModalOpen(true)}
@@ -111,14 +113,8 @@ export default function FileExplorer() {
 
           <div className="flex items-center gap-gutter-md">
             <span className="font-label text-label-sm text-on-surface-variant tabular-nums uppercase">
-              STORAGE: {formatBytes(totalBytes)} / {formatBytes(QUOTA_BYTES)}
+              TOTAL FILE SIZE: {formatBytes(totalBytes)}
             </span>
-            <div className="w-28 h-2 bg-surface-container border border-outline rounded-full overflow-hidden">
-              <div
-                className="h-full bg-skills"
-                style={{ width: `${Math.max(2, (totalBytes / QUOTA_BYTES) * 100)}%` }}
-              />
-            </div>
           </div>
         </div>
 
@@ -230,15 +226,13 @@ export default function FileExplorer() {
                   </span>
                 </div>
                 <pre className="flex-1 max-h-64 overflow-auto p-gutter-sm bg-surface-container-low border border-outline-variant rounded-sm font-label text-label-sm text-on-surface whitespace-pre-wrap">
-                  {selectedFile.content || '// Binary or empty file'}
+                  {selectedFile.content ?? (selectedFile.storage_path ? '// Binary file stored securely in your private Supabase bucket.' : '// Empty file')}
                 </pre>
                 <div className="flex items-center justify-between gap-gutter-sm">
-                  <Link
-                    to={`/skills/website-builder/${selectedFile.project_id}`}
-                    className="px-gutter-md py-gutter-xs bg-primary-container border border-primary text-primary font-label text-label-sm uppercase rounded-sm"
-                  >
-                    OPEN IN BUILDER
-                  </Link>
+                  <div className="flex flex-wrap gap-gutter-xs">
+                    <button type="button" onClick={() => void handleDownload(selectedFile)} className="px-gutter-md py-gutter-xs bg-primary-container border border-primary text-primary font-label text-label-sm uppercase rounded-sm">DOWNLOAD</button>
+                    {selectedFile.file_type && ['txt','md','json','js','jsx','ts','tsx','css','html'].includes(selectedFile.file_type.toLowerCase()) && <Link to={`/skills/website-builder/${selectedFile.project_id}`} className="px-gutter-md py-gutter-xs bg-surface-container border border-outline text-on-surface font-label text-label-sm uppercase rounded-sm">OPEN IN BUILDER</Link>}
+                  </div>
                   <button
                     type="button"
                     onClick={() => void handleDelete(selectedFile.id)}
