@@ -54,6 +54,22 @@ let activeSpeechAudio: HTMLAudioElement | null = null;
 let activeSpeechUrl: string | null = null;
 let activeSpeechRequestId = 0;
 let activeSpeechPending = false;
+let activeMediaRecorder: MediaRecorder | null = null;
+let activeMediaStream: MediaStream | null = null;
+let activeMediaChunks: Blob[] = [];
+
+function discardCloudRecording() {
+  const recorder = activeMediaRecorder;
+  activeMediaRecorder = null;
+  if (recorder) {
+    recorder.onstop = null;
+    recorder.ondataavailable = null;
+    try { if (recorder.state !== 'inactive') recorder.stop(); } catch {}
+  }
+  activeMediaStream?.getTracks().forEach((track) => track.stop());
+  activeMediaStream = null;
+  activeMediaChunks = [];
+}
 
 function speakWithSystemVoice(text: string, target: Character | null | undefined, emotion?: EmotionTag, requestId?: number) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -244,6 +260,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
   },
 
   startListening: () => {
+    if (activeMediaRecorder) discardCloudRecording();
     if (activeRecognition) {
       const oldRecognition = activeRecognition;
       activeRecognition = null;
@@ -259,7 +276,62 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
     };
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRec) {
-      set({ micPermissionError: 'Speech recognition is not supported in this browser. Use keyboard input instead.', voiceState: 'IDLE' });
+      if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        set({ micPermissionError: 'This browser does not support speech recognition or audio recording. Use keyboard input instead.', voiceState: 'IDLE' });
+        return;
+      }
+      void (async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (get().voiceState !== 'LISTENING') {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : MediaRecorder.isTypeSupported('audio/webm')
+              ? 'audio/webm'
+              : undefined;
+          const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+          activeMediaRecorder = recorder;
+          activeMediaStream = stream;
+          activeMediaChunks = [];
+          recorder.ondataavailable = (event) => {
+            if (event.data.size > 0) activeMediaChunks.push(event.data);
+          };
+          recorder.onerror = () => {
+            discardCloudRecording();
+            set({ micPermissionError: 'Microphone recording failed. Please try again.', voiceState: 'IDLE' });
+          };
+          recorder.onstop = async () => {
+            const audio = new Blob(activeMediaChunks, { type: recorder.mimeType || 'audio/webm' });
+            activeMediaRecorder = null;
+            activeMediaStream?.getTracks().forEach((track) => track.stop());
+            activeMediaStream = null;
+            activeMediaChunks = [];
+            if (get().voiceState !== 'LISTENING') return;
+            if (!audio.size) {
+              set({ voiceState: 'IDLE', liveCaption: 'No audio captured. Tap the mic to try again.' });
+              return;
+            }
+            set({ voiceState: 'THINKING', liveCaption: 'Transcribing your voice…' });
+            try {
+              const result = await getAiProvider(true).transcribe(audio);
+              const transcript = String(result.transcript || '').trim();
+              if (transcript) await get().sendUtterance(transcript);
+              else set({ voiceState: 'IDLE', liveCaption: 'I could not hear clear words. Please try again.' });
+            } catch (error) {
+              const message = error instanceof Error ? error.message : 'Cloud speech transcription failed.';
+              useToastStore.getState().push(message, 'error');
+              set({ voiceState: 'IDLE', audioLevel: 0, micPermissionError: message });
+            }
+          };
+          recorder.start();
+          set({ liveCaption: 'Recording… tap the mic again to finish and transcribe.' });
+        } catch (error) {
+          set({ micPermissionError: error instanceof Error ? error.message : 'Could not access the microphone.', voiceState: 'IDLE' });
+        }
+      })();
       return;
     }
     try {
@@ -312,6 +384,10 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
   },
 
   stopListening: () => {
+    if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
+      try { activeMediaRecorder.stop(); } catch {}
+      return;
+    }
     if (activeRecognition) {
       submitRecognizedSpeech = true;
       try { activeRecognition.stop(); } catch {}
@@ -325,6 +401,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
     if (!text) return;
     activeAbort = false;
 
+    if (activeMediaRecorder) discardCloudRecording();
     if (activeRecognition) {
       try {
         activeRecognition.stop();
@@ -440,6 +517,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   interrupt: () => {
     activeAbort = true;
+    if (activeMediaRecorder) discardCloudRecording();
     activeSpeechRequestId += 1;
     activeSpeechPending = false;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -452,6 +530,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   terminate: () => {
     activeAbort = true;
+    if (activeMediaRecorder) discardCloudRecording();
     activeSpeechRequestId += 1;
     activeSpeechPending = false;
     if (activeRecognition) {
