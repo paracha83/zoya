@@ -716,7 +716,7 @@ export async function saveProjectFile(
   content: string
 ): Promise<ProjectFile> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
-  const cleanPath = path.replace(/\\/g, '/').replace(/^\\/+/, '').replace(/(^|\\/)\\.\\.(?=\\/|$)/g, '').trim();
+  const cleanPath = path.replace(/\\/g, '/').split('/').filter((segment) => segment && segment !== '.' && segment !== '..').join('/').trim();
   if (!cleanPath || cleanPath.length > 240) throw new Error('Enter a valid file path (max 240 characters).');
   const ext = cleanPath.split('.').pop() || 'txt';
   const size = new Blob([content]).size;
@@ -747,14 +747,14 @@ export async function uploadProjectAsset(file: File, projectId: string): Promise
   if (file.size > 25 * 1024 * 1024) throw new Error('Files must be 25 MB or smaller for this upload flow.');
   const uid = await getActiveUserId();
   if (!uid) throw new Error('Sign in before uploading files.');
-  const safeName = file.name.replace(/[\\\\/:*?"<>|\\x00-\\x1f]/g, '_').slice(0, 180) || 'upload.bin';
+  const safeName = file.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 180) || 'upload.bin';
   const objectPath = `${uid}/${projectId}/${crypto.randomUUID()}-${safeName}`;
   const { error: uploadError } = await supabase.storage.from('awaaz-assets').upload(objectPath, file, {
     contentType: file.type || 'application/octet-stream', upsert: false,
   });
   if (uploadError) throw uploadError;
   const ext = safeName.includes('.') ? safeName.split('.').pop()!.toLowerCase() : 'bin';
-  const textLike = file.type.startsWith('text/') || /\\.(txt|md|json|js|jsx|ts|tsx|css|html|csv|xml|ya?ml|log)$/i.test(safeName);
+  const textLike = file.type.startsWith('text/') || /\.(txt|md|json|js|jsx|ts|tsx|css|html|csv|xml|ya?ml|log)$/i.test(safeName);
   let content: string | null = null;
   if (textLike && file.size <= 512 * 1024) content = await file.text();
   const { data, error } = await supabase.from('project_files').insert({
