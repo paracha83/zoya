@@ -41,6 +41,7 @@ export function HologramPanel({
   const [showSwitchMenu, setShowSwitchMenu] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
+  const [awarenessEnabled, setAwarenessEnabled] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraQuestion, setCameraQuestion] = useState("Describe what I'm visibly doing and the surroundings. If you notice a visible cue that might mean I could use a check-in, describe only the cue and gently ask if I'm okay. Do not assume my feelings or diagnose my mood.");
   const [visionAnswer, setVisionAnswer] = useState('');
@@ -50,6 +51,7 @@ export function HologramPanel({
 
   useEffect(() => {
     if (!showCamera) {
+      setAwarenessEnabled(false);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       return;
@@ -66,7 +68,8 @@ export function HologramPanel({
     return () => { cancelled = true; streamRef.current?.getTracks().forEach((track) => track.stop()); streamRef.current = null; };
   }, [showCamera]);
 
-  const analyzeCamera = async () => {
+  const analyzeCamera = async (options: { automatic?: boolean } = {}) => {
+    if (visionLoading) return;
     const video = videoRef.current;
     if (!video || video.videoWidth === 0) { setCameraError('Camera is not ready yet.'); return; }
     setVisionLoading(true); setVisionAnswer(''); setCameraError(null);
@@ -78,15 +81,30 @@ export function HologramPanel({
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const image = canvas.toDataURL('image/jpeg', 0.68);
       const session = supabase ? (await supabase.auth.getSession()).data.session : null;
-      const res = await fetch('/api/vision', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) }, body: JSON.stringify({ image, question: cameraQuestion.trim() || 'Describe what you see.' }) });
+      const question = options.automatic
+        ? 'This is one still image captured with the owner\'s explicit visual-awareness permission. Describe only directly visible activity. Never infer mood, emotion, health, identity, productivity, or intent. If an obvious visible situational cue makes a friendly check-in useful, ask one neutral open-ended question without assumptions. Otherwise return exactly NO_CHECKIN.'
+        : cameraQuestion.trim() || 'Describe what you can directly see.';
+      const res = await fetch('/api/vision', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) }, body: JSON.stringify({ image, question }) });
       const data = await res.json().catch(() => ({})) as { answer?: string; error?: string };
       if (!res.ok) throw new Error(data.error || `Vision API error (${res.status})`);
       const answer = data.answer || 'No visual answer returned.';
+      if (options.automatic && /^NO_CHECKIN\\b/i.test(answer.trim())) {
+        setVisionAnswer('No check-in needed right now.');
+        return;
+      }
       setVisionAnswer(answer);
       useVoiceSessionStore.getState().speakText(answer, character, 'CALM');
     } catch (error) { setCameraError(error instanceof Error ? error.message : 'Vision analysis failed.'); }
     finally { setVisionLoading(false); }
   };
+
+  useEffect(() => {
+    if (!showCamera || !awarenessEnabled) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void analyzeCamera({ automatic: true });
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [showCamera, awarenessEnabled]);
 
   const imgSrc =
     character?.avatar_path ||
@@ -462,8 +480,12 @@ export function HologramPanel({
           <label className="font-label text-label-sm text-on-surface-variant" htmlFor="camera-question">Ask about the camera frame</label>
           <input id="camera-question" value={cameraQuestion} onChange={(e) => setCameraQuestion(e.target.value)} className="w-full px-gutter-sm py-gutter-sm bg-surface-container-low border border-outline text-on-surface" placeholder="What is in front of me?" />
           <button type="button" disabled={visionLoading} onClick={() => void analyzeCamera()} className="hud-chamfer-sm px-gutter-md py-gutter-sm bg-primary text-on-primary font-label text-label-md uppercase disabled:opacity-50">{visionLoading ? 'ANALYZING FRAME…' : 'CAPTURE & ASK'}</button>
+          <label className="flex items-center gap-gutter-sm font-label text-label-xs text-on-surface-variant">
+            <input type="checkbox" checked={awarenessEnabled} onChange={(event) => setAwarenessEnabled(event.target.checked)} />
+            ENABLE GENTLE VISUAL CHECK-INS (every 5 minutes while this panel is open)
+          </label>
           {visionAnswer && <div className="p-gutter-sm bg-surface-container-low border border-outline text-on-surface text-body-md" aria-live="polite">{visionAnswer}</div>}
-          <p className="font-label text-label-xs text-on-surface-variant">Camera is only active while this panel is open. Frame is sent to Cloudflare AI only when you tap Capture & Ask.</p>
+          <p className="font-label text-label-xs text-on-surface-variant">Camera runs only while this panel is open. Frames are sent only when you tap Capture & Ask, or every 5 minutes if you explicitly enable visual check-ins. Close this panel to stop the camera.</p>
         </section>
       )}
     </div>
