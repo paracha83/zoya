@@ -179,7 +179,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
               const mime = payload.mimeType || 'audio/L16;rate=24000';
               let blob: Blob;
               if (mime.toLowerCase().startsWith('audio/l16') || mime.toLowerCase().startsWith('audio/pcm')) {
-                const sampleRate = Number(mime.match(/rate=(\\d+)/i)?.[1] || 24000);
+                const sampleRate = Number(mime.match(/rate=(\d+)/i)?.[1] || 24000);
                 const wav = new ArrayBuffer(44 + binary.length);
                 const view = new DataView(wav);
                 const write = (offset: number, value: string) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
