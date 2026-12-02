@@ -42,7 +42,7 @@ export function HologramPanel({
   const [imgError, setImgError] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [cameraQuestion, setCameraQuestion] = useState('What do you see?');
+  const [cameraQuestion, setCameraQuestion] = useState("Describe what I'm visibly doing and the surroundings. If you notice a visible cue that might mean I could use a check-in, describe only the cue and gently ask if I'm okay. Do not assume my feelings or diagnose my mood.");
   const [visionAnswer, setVisionAnswer] = useState('');
   const [visionLoading, setVisionLoading] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -81,7 +81,9 @@ export function HologramPanel({
       const res = await fetch('/api/vision', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) }, body: JSON.stringify({ image, question: cameraQuestion.trim() || 'Describe what you see.' }) });
       const data = await res.json().catch(() => ({})) as { answer?: string; error?: string };
       if (!res.ok) throw new Error(data.error || `Vision API error (${res.status})`);
-      setVisionAnswer(data.answer || 'No visual answer returned.');
+      const answer = data.answer || 'No visual answer returned.';
+      setVisionAnswer(answer);
+      useVoiceSessionStore.getState().speakText(answer, character, 'CALM');
     } catch (error) { setCameraError(error instanceof Error ? error.message : 'Vision analysis failed.'); }
     finally { setVisionLoading(false); }
   };
