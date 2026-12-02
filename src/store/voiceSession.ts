@@ -170,7 +170,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
                 'Content-Type': 'application/json',
                 ...(data.session?.access_token ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
               },
-              body: JSON.stringify({ text, gender: voicePrefs.gender, voiceName: voicePrefs.voiceName || undefined, language: 'ur-PK' }),
+              body: JSON.stringify({ text, gender: voicePrefs.gender, voiceName: voicePrefs.voiceName || undefined, emotion: emotion || 'CALM' }),
             });
             if (response.ok) {
               const payload = await response.json() as { audioBase64?: string; mimeType?: string };
