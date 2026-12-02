@@ -40,7 +40,7 @@ export default function Settings() {
         .catch(() => setDevices([]));
     }
     void Promise.all([fetch('/api/health').then((r) => (r.ok ? r.json() : null)).catch(() => null), fetch('/api/tts').then((r) => (r.ok ? r.json() : null)).catch(() => null)])
-      .then(([health, tts]) => setServerHealth({ ...(health || {}), googleTtsConfigured: Boolean(tts?.configured) }));
+      .then(([health, tts]) => setServerHealth({ ...(health || {}), neuralTtsConfigured: Boolean(tts?.configured) }));
     return () => window.speechSynthesis?.removeEventListener?.('voiceschanged', loadVoices);
   }, []);
 
