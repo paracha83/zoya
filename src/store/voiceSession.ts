@@ -6,6 +6,8 @@ import {
   getUserSettings,
   listCharacters,
   listMessages,
+  listMemories,
+  addMemory,
   startConversation,
   updateUserSettings,
 } from '../services/dataService';
@@ -14,6 +16,7 @@ import type { Character, EmotionTag, Message } from '../types/db';
 import { transitionVoiceState } from '../utils/hudLogic';
 import { useToastStore } from './toastStore';
 import { useUiModeStore } from './uiMode';
+import { getVoicePreferences, resolveSpeechVoice } from '../services/voicePreferences';
 
 interface VoiceSessionStore {
   voiceState: VoiceState;
@@ -121,6 +124,15 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       const target = character ?? get().activeCharacter;
+      const voicePrefs = getVoicePreferences();
+      const availableVoices = window.speechSynthesis.getVoices();
+      const selectedVoice = resolveSpeechVoice(availableVoices, voicePrefs);
+      if (selectedVoice) utter.voice = selectedVoice;
+      utter.lang = voicePrefs.language;
+      // Pitch is a gentle fallback when the OS does not expose separate gendered Urdu voices.
+      if (!voicePrefs.voiceName && selectedVoice && !/female|woman|girl|male|man|boy|zira|david|zira|hazel|susan|asad|hamza/i.test(selectedVoice.name)) {
+        utter.pitch = voicePrefs.gender === 'female' ? 1.12 : 0.9;
+      }
       utter.pitch = target?.voice_settings.pitch ?? 1.0;
       utter.rate = target?.voice_settings.speed ?? 1.0;
       if (emotion === 'EXCITED' || emotion === 'HAPPY') {
@@ -171,7 +183,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
     }
     try {
       const rec = new SpeechRec();
-      rec.lang = 'en-IN';
+      rec.lang = getVoicePreferences().language;
       rec.interimResults = true;
       rec.continuous = true;
       activeRecognition = rec;
@@ -267,6 +279,13 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       content: text,
     });
 
+    // Only save memory when the user explicitly asks Zoya to remember a non-sensitive preference or fact.
+    const explicitMemory = /(?:remember this|please remember|remember that|yaad rakhna|یاد رکھنا|याद रखना|save this preference|میری پسند|meri pasand)/i.test(text);
+    const sensitiveMemory = /password|passcode|otp|credit card|bank account|medical|diagnos|medicine|sexual|religion|political|cnic|passport/i.test(text);
+    if (explicitMemory && !sensitiveMemory && text.length <= 240) {
+      try { await addMemory('fact', text, 'auto'); } catch (error) { console.warn('Could not save explicit memory:', error); }
+    }
+
     set((s) => ({
       messages: [...s.messages, userMsg],
       voiceState: 'THINKING',
@@ -276,7 +295,10 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
     try {
       const { thinkingMode, liveGeminiMode } = useUiModeStore.getState();
       const provider = getAiProvider(liveGeminiMode);
-      const history = get().messages.slice(-4).map((m) => ({
+      const settings = await getUserSettings();
+      const memoryItems = settings.learn_automatically ? await listMemories() : [];
+      const memories = memoryItems.slice(0, 12).map((item) => item.content);
+      const history = get().messages.slice(-8).map((m) => ({
         role: m.sender_type === 'user' ? ('user' as const) : ('assistant' as const),
         content: m.content,
         characterName: m.character_name ?? undefined,
@@ -287,6 +309,7 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
         messages: history,
         character: char,
         thinkingMode,
+        memories,
         onToken: (chunk) => {
           if (activeAbort) return;
           streamed += chunk;
