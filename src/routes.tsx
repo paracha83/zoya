@@ -1,6 +1,5 @@
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthGuard } from './components/guards/AuthGuard';
-import BootLogin from './pages/BootLogin';
 import HomeDashboard from './pages/HomeDashboard';
 import LiveVoiceFocus from './pages/LiveVoiceFocus';
 import CharactersLibrary from './pages/CharactersLibrary';
@@ -26,156 +25,25 @@ function Guarded({ children }: { children: React.ReactNode }) {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<BootLogin />} />
-
-      <Route
-        path="/"
-        element={
-          <Guarded>
-            <HomeDashboard />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/live"
-        element={
-          <Guarded>
-            <LiveVoiceFocus />
-          </Guarded>
-        }
-      />
-
-      <Route
-        path="/characters"
-        element={
-          <Guarded>
-            <CharactersLibrary />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/characters/new"
-        element={
-          <Guarded>
-            <CharacterEditor />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/characters/:characterId"
-        element={
-          <Guarded>
-            <CharacterEditor />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/characters/:characterId/voice"
-        element={
-          <Guarded>
-            <VoiceEmotionSettings />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/group"
-        element={
-          <Guarded>
-            <GroupConversation />
-          </Guarded>
-        }
-      />
-
-      <Route
-        path="/skills"
-        element={
-          <Guarded>
-            <SkillsHub />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/skills/website-builder"
-        element={
-          <Guarded>
-            <WebsiteBuilder />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/skills/website-builder/:projectId"
-        element={
-          <Guarded>
-            <WebsiteBuilder />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/skills/design-studio"
-        element={
-          <Guarded>
-            <DesignStudio />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/skills/files"
-        element={
-          <Guarded>
-            <FileExplorer />
-          </Guarded>
-        }
-      />
-
-      <Route
-        path="/visual-hub"
-        element={
-          <Guarded>
-            <VisualHub />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/briefs"
-        element={
-          <Guarded>
-            <BriefsSearch />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/memory"
-        element={
-          <Guarded>
-            <MemoryNotesHistory />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/updates"
-        element={
-          <Guarded>
-            <UpdatesUpgrades />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <Guarded>
-            <Settings />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/settings/notifications"
-        element={
-          <Guarded>
-            <NotificationSettings />
-          </Guarded>
-        }
-      />
-
+      <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="/" element={<Guarded><HomeDashboard /></Guarded>} />
+      <Route path="/live" element={<Guarded><LiveVoiceFocus /></Guarded>} />
+      <Route path="/characters" element={<Guarded><CharactersLibrary /></Guarded>} />
+      <Route path="/characters/new" element={<Guarded><CharacterEditor /></Guarded>} />
+      <Route path="/characters/:characterId" element={<Guarded><CharacterEditor /></Guarded>} />
+      <Route path="/characters/:characterId/voice" element={<Guarded><VoiceEmotionSettings /></Guarded>} />
+      <Route path="/group" element={<Guarded><GroupConversation /></Guarded>} />
+      <Route path="/skills" element={<Guarded><SkillsHub /></Guarded>} />
+      <Route path="/skills/website-builder" element={<Guarded><WebsiteBuilder /></Guarded>} />
+      <Route path="/skills/website-builder/:projectId" element={<Guarded><WebsiteBuilder /></Guarded>} />
+      <Route path="/skills/design-studio" element={<Guarded><DesignStudio /></Guarded>} />
+      <Route path="/skills/files" element={<Guarded><FileExplorer /></Guarded>} />
+      <Route path="/visual-hub" element={<Guarded><VisualHub /></Guarded>} />
+      <Route path="/briefs" element={<Guarded><BriefsSearch /></Guarded>} />
+      <Route path="/memory" element={<Guarded><MemoryNotesHistory /></Guarded>} />
+      <Route path="/updates" element={<Guarded><UpdatesUpgrades /></Guarded>} />
+      <Route path="/settings" element={<Guarded><Settings /></Guarded>} />
+      <Route path="/settings/notifications" element={<Guarded><NotificationSettings /></Guarded>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
