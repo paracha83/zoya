@@ -50,6 +50,33 @@ interface VoiceSessionStore {
 let activeRecognition: { stop: () => void } | null = null;
 let activeAbort = false;
 let submitRecognizedSpeech = false;
+let activeSpeechAudio: HTMLAudioElement | null = null;
+let activeSpeechUrl: string | null = null;
+
+function speakWithSystemVoice(text: string, target: Character | null | undefined, emotion?: EmotionTag) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    const utter = new SpeechSynthesisUtterance(text);
+    const voicePrefs = getVoicePreferences();
+    const availableVoices = window.speechSynthesis.getVoices();
+    const selectedVoice = resolveSpeechVoice(availableVoices, voicePrefs);
+    if (selectedVoice) utter.voice = selectedVoice;
+    utter.lang = voicePrefs.language;
+    utter.pitch = target?.voice_settings.pitch ?? (voicePrefs.gender === 'female' ? 1.08 : 0.92);
+    utter.rate = target?.voice_settings.speed ?? 1.0;
+    if (emotion === 'EXCITED' || emotion === 'HAPPY') utter.rate = Math.min(1.3, utter.rate * 1.08);
+    else if (emotion === 'CALM' || emotion === 'WHISPER') utter.rate = Math.max(0.75, utter.rate * 0.94);
+    utter.onend = () => {
+      if (get().voiceState === 'SPEAKING') set({ voiceState: 'IDLE', audioLevel: 0 });
+    };
+    utter.onerror = () => {
+      if (get().voiceState === 'SPEAKING') set({ voiceState: 'IDLE', audioLevel: 0 });
+    };
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // Keep the HUD responsive when no local speech engine is available.
+  }
+}
 
 export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
   voiceState: 'IDLE',
@@ -123,7 +150,61 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
+      if (activeSpeechAudio) {
+        activeSpeechAudio.pause();
+        activeSpeechAudio = null;
+      }
+      if (activeSpeechUrl) {
+        URL.revokeObjectURL(activeSpeechUrl);
+        activeSpeechUrl = null;
+      }
+      const target = character ?? get().activeCharacter;
+      const voicePrefs = getVoicePreferences();
+      // Prefer natural neural Urdu speech when the cloud provider is configured.
+      if (voicePrefs.language.startsWith('ur') && navigator.onLine) {
+        void (async () => {
+          try {
+            const { data } = await (await import('../lib/supabase')).supabase?.auth.getSession() ?? { data: { session: null } };
+            const response = await fetch('/api/tts', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(data.session?.access_token ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
+              },
+              body: JSON.stringify({ text, gender: voicePrefs.gender, language: 'ur-IN' }),
+            });
+            if (response.ok) {
+              const blob = await response.blob();
+              activeSpeechUrl = URL.createObjectURL(blob);
+              const audio = new Audio(activeSpeechUrl);
+              activeSpeechAudio = audio;
+              audio.onended = () => {
+                if (activeSpeechUrl) URL.revokeObjectURL(activeSpeechUrl);
+                activeSpeechAudio = null;
+                activeSpeechUrl = null;
+                if (get().voiceState === 'SPEAKING') set({ voiceState: 'IDLE', audioLevel: 0 });
+              };
+              audio.onerror = () => {
+                activeSpeechAudio = null;
+                if (activeSpeechUrl) URL.revokeObjectURL(activeSpeechUrl);
+                activeSpeechUrl = null;
+                speakWithSystemVoice(text, target, emotion);
+              };
+              await audio.play();
+              return;
+            }
+          } catch (error) {
+            console.info('Cloud Urdu voice unavailable; using installed system voice.', error);
+          }
+          speakWithSystemVoice(text, target, emotion);
+        })();
+        return;
+      }
+      speakWithSystemVoice(text, target, emotion);
+    } catch {
+      // Speech synthesis unsupported in headless environment; keep UI state clean
+    }
+  },
       const target = character ?? get().activeCharacter;
       const voicePrefs = getVoicePreferences();
       const availableVoices = window.speechSynthesis.getVoices();
@@ -358,9 +439,8 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
 
   interrupt: () => {
     activeAbort = true;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    activeSpeechAudio?.pause();
     set((s) => ({
       voiceState: transitionVoiceState(s.voiceState, { type: 'BARGE_IN' }),
       audioLevel: 0,
@@ -377,9 +457,11 @@ export const useVoiceSessionStore = create<VoiceSessionStore>((set, get) => ({
       }
       activeRecognition = null;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    activeSpeechAudio?.pause();
+    activeSpeechAudio = null;
+    if (activeSpeechUrl) URL.revokeObjectURL(activeSpeechUrl);
+    activeSpeechUrl = null;
     set({
       voiceState: 'IDLE',
       audioLevel: 0,
