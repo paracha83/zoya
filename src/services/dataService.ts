@@ -30,6 +30,99 @@ import type {
 } from '../types/db';
 import { createSvgDataUrl, DEMO_OWNER_ID, HOLOGRAM_IMAGES, mockStore } from './mockStore';
 
+let userBootstrap: Promise<void> | null = null;
+
+async function ensureUserBootstrap(): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  if (!userBootstrap) {
+    userBootstrap = (async () => {
+      const { data: authData, error: authError } = await supabase!.auth.getUser();
+      const user = authData.user;
+      if (authError || !user) return;
+
+      const snapshot = mockStore.getSnapshot();
+      const { data: existingCharacters, error: charactersError } = await supabase!
+        .from('characters')
+        .select('id')
+        .limit(1);
+      if (charactersError) return;
+
+      if (!existingCharacters || existingCharacters.length === 0) {
+        const voiceRows = snapshot.voices.map((voice) => ({
+          ...voice,
+          id: `${user.id}-${voice.id}`,
+          user_id: user.id,
+        }));
+        const { error: voiceError } = await supabase!
+          .from('voices')
+          .upsert(voiceRows, { onConflict: 'id', ignoreDuplicates: true });
+        if (voiceError) return;
+
+        const characterRows = snapshot.characters.map((character) => ({
+          ...character,
+          id: `${user.id}-${character.id}`,
+          user_id: user.id,
+          voice_id: character.voice_id ? `${user.id}-${character.voice_id}` : null,
+        }));
+        const { error: seedError } = await supabase!
+          .from('characters')
+          .upsert(characterRows, { onConflict: 'id', ignoreDuplicates: true });
+        if (seedError) return;
+      }
+
+      const voiceRows = snapshot.voices.map((voice) => ({
+        ...voice,
+        id: `${user.id}-${voice.id}`,
+        user_id: user.id,
+      }));
+      const { error: builtInVoiceError } = await supabase!
+        .from('voices')
+        .upsert(voiceRows, { onConflict: 'id', ignoreDuplicates: true });
+      if (builtInVoiceError) console.warn('Could not seed built-in voices:', builtInVoiceError);
+
+      // Add built-in subject teachers for existing accounts without replacing user-created characters.
+      const teacherRows = snapshot.characters
+        .filter((character) => character.id.startsWith('char-teacher-'))
+        .map((character) => ({
+          ...character,
+          id: `${user.id}-${character.id}`,
+          user_id: user.id,
+          voice_id: character.voice_id ? `${user.id}-${character.voice_id}` : null,
+        }));
+      const { error: teacherError } = await supabase!
+        .from('characters')
+        .upsert(teacherRows, { onConflict: 'id', ignoreDuplicates: true });
+      if (teacherError) console.warn('Could not seed built-in teachers:', teacherError);
+
+      const { data: settings } = await supabase!
+        .from('user_settings')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (!settings) {
+        const { data: defaults } = await supabase!
+          .from('characters')
+          .select('id')
+          .eq('is_default', true)
+          .limit(1)
+          .maybeSingle();
+        await supabase!
+          .from('user_settings')
+          .insert({
+            ...snapshot.settings,
+            user_id: user.id,
+            active_character_id: defaults?.id ?? null,
+          });
+      }
+    })().catch((error) => {
+      console.warn('Could not initialize the signed-in user workspace:', error);
+    }).finally(() => {
+      userBootstrap = null;
+    });
+  }
+  await userBootstrap;
+}
+
 async function getActiveUserId(): Promise<string | null> {
   if (!isSupabaseConfigured || !supabase) return DEMO_OWNER_ID;
   const { data } = await supabase.auth.getUser();
@@ -94,6 +187,7 @@ export async function listVoices(): Promise<VoicePreset[]> {
 }
 
 export async function listCharacters(): Promise<Character[]> {
+  await ensureUserBootstrap();
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
       .from('characters')
@@ -452,75 +546,72 @@ export async function deleteNote(id: string): Promise<void> {
 // BRIEFS & SEARCH
 // ============================================================================
 export async function listBriefTopics(): Promise<BriefTopic[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('brief_topics').select('*').eq('is_active', true).order('created_at', { ascending: true });
+    if (!error && data) return data as BriefTopic[];
+  }
   return [...mockStore.getSnapshot().briefTopics];
 }
-
 export async function addBriefTopic(topic: string): Promise<BriefTopic> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
+  const cleanTopic = topic.trim();
+  if (isSupabaseConfigured && supabase && uid !== DEMO_OWNER_ID) {
+    const { data, error } = await supabase.from('brief_topics').insert({ user_id: uid, topic: cleanTopic, is_active: true }).select().single();
+    if (!error && data) return data as BriefTopic;
+  }
   let item!: BriefTopic;
   mockStore.update((d) => {
-    item = {
-      id: makeId('topic'),
-      user_id: uid,
-      topic: topic.trim(),
-      is_active: true,
-      created_at: mockStore.stamp(),
-    };
+    item = { id: makeId('topic'), user_id: uid, topic: cleanTopic, is_active: true, created_at: mockStore.stamp() };
     d.briefTopics.push(item);
   });
   return item;
 }
-
 export async function removeBriefTopic(id: string): Promise<void> {
-  mockStore.update((d) => {
-    d.briefTopics = d.briefTopics.filter((t) => t.id !== id);
-  });
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.from('brief_topics').delete().eq('id', id);
+    if (!error) return;
+  }
+  mockStore.update((d) => { d.briefTopics = d.briefTopics.filter((t) => t.id !== id); });
 }
-
 export async function listBriefs(): Promise<BriefItem[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('briefs').select('*').order('brief_time', { ascending: false, nullsFirst: false }).limit(30);
+    if (!error && data) return data as BriefItem[];
+  }
   return [...mockStore.getSnapshot().briefs];
 }
-
 export async function addBriefItems(items: Array<Omit<BriefItem, 'id' | 'user_id' | 'created_at'>>): Promise<void> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
+  if (isSupabaseConfigured && supabase && uid !== DEMO_OWNER_ID) {
+    const { error } = await supabase.from('briefs').insert(items.map((item) => ({ ...item, user_id: uid })));
+    if (!error) return;
+  }
   mockStore.update((d) => {
     const now = mockStore.stamp();
-    const mapped = items.map((item) => ({
-      ...item,
-      id: makeId('brief'),
-      user_id: uid,
-      created_at: now,
-    }));
+    const mapped = items.map((item) => ({ ...item, id: makeId('brief'), user_id: uid, created_at: now }));
     d.briefs = [...mapped, ...d.briefs];
   });
 }
-
 export async function listSearchHistory(): Promise<SearchHistoryItem[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('search_history').select('*').order('created_at', { ascending: false }).limit(30);
+    if (!error && data) return data as SearchHistoryItem[];
+  }
   return [...mockStore.getSnapshot().searchHistory];
 }
-
-export async function recordSearchHistory(
-  query: string,
-  answerSummary: string,
-  sources: SearchSource[]
-): Promise<SearchHistoryItem> {
+export async function recordSearchHistory(query: string, answerSummary: string, sources: SearchSource[]): Promise<SearchHistoryItem> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
+  if (isSupabaseConfigured && supabase && uid !== DEMO_OWNER_ID) {
+    const { data, error } = await supabase.from('search_history').insert({ user_id: uid, query, answer_summary: answerSummary, sources }).select().single();
+    if (!error && data) return data as SearchHistoryItem;
+  }
   let item!: SearchHistoryItem;
   mockStore.update((d) => {
-    item = {
-      id: makeId('search'),
-      user_id: uid,
-      query,
-      answer_summary: answerSummary,
-      sources,
-      created_at: mockStore.stamp(),
-    };
+    item = { id: makeId('search'), user_id: uid, query, answer_summary: answerSummary, sources, created_at: mockStore.stamp() };
     d.searchHistory.unshift(item);
   });
   return item;
 }
-
-// ============================================================================
 // SKILLS, PROJECTS, FILES & DESIGN STUDIO
 // ============================================================================
 export async function listSkills(): Promise<{
@@ -575,10 +666,46 @@ export async function updateSkillTask(
 }
 
 export async function listProjects(): Promise<Project[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('projects').select('*').order('updated_at', { ascending: false });
+    if (error) throw error;
+    return (data || []) as Project[];
+  }
   return [...mockStore.getSnapshot().projects];
 }
 
+export async function ensureFilesProject(): Promise<Project> {
+  if (isSupabaseConfigured && supabase) {
+    const uid = await getActiveUserId();
+    if (!uid) throw new Error('Sign in before using cloud files.');
+    const { data: existing, error: lookupError } = await supabase
+      .from('projects').select('*').eq('user_id', uid).eq('kind', 'files').eq('name', 'My Files').maybeSingle();
+    if (lookupError) throw lookupError;
+    if (existing) return existing as Project;
+    const { data, error } = await supabase
+      .from('projects')
+      .insert({ user_id: uid, name: 'My Files', kind: 'files', description: 'Private files uploaded by the account owner.' })
+      .select('*').single();
+    if (error) throw error;
+    return data as Project;
+  }
+  let project = mockStore.getSnapshot().projects.find((item) => item.kind === 'files');
+  if (!project) {
+    const now = mockStore.stamp();
+    project = { id: makeId('project'), user_id: DEMO_OWNER_ID, name: 'My Files', kind: 'files', description: 'Private files on this device.', created_at: now, updated_at: now };
+    mockStore.update((d) => { d.projects.push(project!); });
+  }
+  return project;
+}
+
 export async function listProjectFiles(projectId?: string): Promise<ProjectFile[]> {
+  if (isSupabaseConfigured && supabase) {
+    let query = supabase.from('project_files').select('*').order('updated_at', { ascending: false });
+    if (projectId) query = query.eq('project_id', projectId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data || []) as ProjectFile[];
+  }
   const files = mockStore.getSnapshot().projectFiles;
   return projectId ? files.filter((f) => f.project_id === projectId) : [...files];
 }
@@ -589,44 +716,79 @@ export async function saveProjectFile(
   content: string
 ): Promise<ProjectFile> {
   const uid = (await getActiveUserId()) ?? DEMO_OWNER_ID;
-  const cleanPath = path.replace(/^\/+/, '');
+  const cleanPath = path.replace(/\\/g, '/').split('/').filter((segment) => segment && segment !== '.' && segment !== '..').join('/').trim();
+  if (!cleanPath || cleanPath.length > 240) throw new Error('Enter a valid file path (max 240 characters).');
   const ext = cleanPath.split('.').pop() || 'txt';
   const size = new Blob([content]).size;
+  if (size > 512 * 1024) throw new Error('Text files created here must be 512 KB or smaller. Import larger files from your device.');
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.from('project_files').upsert({
+      project_id: projectId, user_id: uid, path: cleanPath, file_type: ext, size_bytes: size, content, storage_path: null, updated_at: new Date().toISOString(),
+    }, { onConflict: 'project_id,path' }).select('*').single();
+    if (error) throw error;
+    return data as ProjectFile;
+  }
   let saved!: ProjectFile;
   mockStore.update((d) => {
     const now = mockStore.stamp();
-    const existing = d.projectFiles.find(
-      (f) => f.project_id === projectId && f.path === cleanPath
-    );
+    const existing = d.projectFiles.find((f) => f.project_id === projectId && f.path === cleanPath);
     if (existing) {
-      existing.content = content;
-      existing.size_bytes = size;
-      existing.file_type = ext;
-      existing.updated_at = now;
-      saved = existing;
-      return;
+      existing.content = content; existing.size_bytes = size; existing.file_type = ext; existing.updated_at = now; saved = existing; return;
     }
-    saved = {
-      id: makeId('file'),
-      project_id: projectId,
-      user_id: uid,
-      path: cleanPath,
-      file_type: ext,
-      size_bytes: size,
-      content,
-      storage_path: null,
-      created_at: now,
-      updated_at: now,
-    };
+    saved = { id: makeId('file'), project_id: projectId, user_id: uid, path: cleanPath, file_type: ext, size_bytes: size, content, storage_path: null, created_at: now, updated_at: now };
     d.projectFiles.push(saved);
   });
   return saved;
 }
 
-export async function deleteProjectFile(id: string): Promise<void> {
-  mockStore.update((d) => {
-    d.projectFiles = d.projectFiles.filter((f) => f.id !== id);
+export async function uploadProjectAsset(file: File, projectId: string): Promise<ProjectFile> {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Cloud file uploads require a connected Supabase account.');
+  if (file.size === 0) throw new Error('The selected file is empty.');
+  if (file.size > 25 * 1024 * 1024) throw new Error('Files must be 25 MB or smaller for this upload flow.');
+  const uid = await getActiveUserId();
+  if (!uid) throw new Error('Sign in before uploading files.');
+  const safeName = file.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 180) || 'upload.bin';
+  const objectPath = `${uid}/${projectId}/${crypto.randomUUID()}-${safeName}`;
+  const { error: uploadError } = await supabase.storage.from('awaaz-assets').upload(objectPath, file, {
+    contentType: file.type || 'application/octet-stream', upsert: false,
   });
+  if (uploadError) throw uploadError;
+  const ext = safeName.includes('.') ? safeName.split('.').pop()!.toLowerCase() : 'bin';
+  const textLike = file.type.startsWith('text/') || /\.(txt|md|json|js|jsx|ts|tsx|css|html|csv|xml|ya?ml|log)$/i.test(safeName);
+  let content: string | null = null;
+  if (textLike && file.size <= 512 * 1024) content = await file.text();
+  const { data, error } = await supabase.from('project_files').insert({
+    project_id: projectId, user_id: uid, path: safeName, file_type: ext, size_bytes: file.size, content, storage_path: objectPath,
+  }).select('*').single();
+  if (error) {
+    await supabase.storage.from('awaaz-assets').remove([objectPath]);
+    throw error;
+  }
+  return data as ProjectFile;
+}
+
+export async function downloadProjectFile(file: ProjectFile): Promise<Blob> {
+  if (file.storage_path && supabase) {
+    const { data, error } = await supabase.storage.from('awaaz-assets').download(file.storage_path);
+    if (error) throw error;
+    return data;
+  }
+  return new Blob([file.content ?? ''], { type: 'text/plain;charset=utf-8' });
+}
+
+export async function deleteProjectFile(id: string): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { data: file, error: lookupError } = await supabase.from('project_files').select('storage_path').eq('id', id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (file?.storage_path) {
+      const { error } = await supabase.storage.from('awaaz-assets').remove([file.storage_path]);
+      if (error) throw error;
+    }
+    const { error } = await supabase.from('project_files').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  mockStore.update((d) => { d.projectFiles = d.projectFiles.filter((f) => f.id !== id); });
 }
 
 export async function listGeneratedImages(): Promise<GeneratedImage[]> {
@@ -757,8 +919,32 @@ export async function decideUpdateProposal(
   });
 }
 
-export function exportAllOwnerData(): string {
-  return JSON.stringify(mockStore.getSnapshot(), null, 2);
+export async function exportAllOwnerData(): Promise<string> {
+  if (!isSupabaseConfigured || !supabase) {
+    return JSON.stringify(mockStore.getSnapshot(), null, 2);
+  }
+  const uid = await getActiveUserId();
+  if (!uid) throw new Error('Sign in before exporting your cloud data.');
+  const tables = [
+    'profiles', 'user_settings', 'voices', 'characters', 'conversations',
+    'conversation_characters', 'messages', 'memories', 'notes', 'brief_topics',
+    'briefs', 'search_history', 'user_skills', 'skill_tasks', 'projects',
+    'project_files', 'generated_images', 'gestures', 'model_configs',
+    'update_proposals', 'update_history',
+  ] as const;
+  const entries = await Promise.all(tables.map(async (table) => {
+    const { data, error } = await supabase!.from(table).select('*');
+    if (error) throw new Error('Could not export ' + table + ': ' + error.message);
+    return [table, data || []] as const;
+  }));
+  return JSON.stringify({
+    format: 'awaaz-studio-owner-export',
+    version: 1,
+    exported_at: new Date().toISOString(),
+    user_id: uid,
+    data: Object.fromEntries(entries),
+    note: 'Cloud file binary objects remain in the private awaaz-assets bucket; project_files includes their storage paths. Download those files individually from File Explorer for a complete binary backup.',
+  }, null, 2);
 }
 
 export function resetAllOwnerData(): void {

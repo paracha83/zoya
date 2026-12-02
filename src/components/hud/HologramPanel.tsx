@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { HOLOGRAM_IMAGES } from '../../services/mockStore';
 import { useUiModeStore } from '../../store/uiMode';
 import { useVoiceSessionStore } from '../../store/voiceSession';
+import { supabase } from '../../lib/supabase';
 import type { Character, EmotionTag } from '../../types/db';
 
 interface HologramPanelProps {
@@ -30,6 +31,7 @@ export function HologramPanel({
     interrupt,
     terminate,
     toggleMute,
+    stopListening,
   } = useVoiceSessionStore();
 
   const { thinkingMode, toggleThinkingMode } = useUiModeStore();
@@ -38,6 +40,71 @@ export function HologramPanel({
   const [textInput, setTextInput] = useState('');
   const [showSwitchMenu, setShowSwitchMenu] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [showCamera, setShowCamera] = useState(false);
+  const [awarenessEnabled, setAwarenessEnabled] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraQuestion, setCameraQuestion] = useState("Describe what I'm visibly doing and the surroundings. If you notice a visible cue that might mean I could use a check-in, describe only the cue and gently ask if I'm okay. Do not assume my feelings or diagnose my mood.");
+  const [visionAnswer, setVisionAnswer] = useState('');
+  const [visionLoading, setVisionLoading] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    if (!showCamera) {
+      setAwarenessEnabled(false);
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    setCameraError(null);
+    navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+      .then((stream) => {
+        if (cancelled) { stream.getTracks().forEach((track) => track.stop()); return; }
+        streamRef.current = stream;
+        if (videoRef.current) { videoRef.current.srcObject = stream; void videoRef.current.play().catch(() => {}); }
+      })
+      .catch((error) => setCameraError(error instanceof Error ? error.message : 'Camera permission or device unavailable.'));
+    return () => { cancelled = true; streamRef.current?.getTracks().forEach((track) => track.stop()); streamRef.current = null; };
+  }, [showCamera]);
+
+  const analyzeCamera = async (options: { automatic?: boolean } = {}) => {
+    if (visionLoading) return;
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0) { setCameraError('Camera is not ready yet.'); return; }
+    setVisionLoading(true); setVisionAnswer(''); setCameraError(null);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640; canvas.height = 480;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not capture camera frame.');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const image = canvas.toDataURL('image/jpeg', 0.68);
+      const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+      const question = options.automatic
+        ? 'This is one still image captured with the owner\'s explicit visual-awareness permission. Describe only directly visible activity. Never infer mood, emotion, health, identity, productivity, or intent. If an obvious visible situational cue makes a friendly check-in useful, ask one neutral open-ended question without assumptions. Otherwise return exactly NO_CHECKIN.'
+        : cameraQuestion.trim() || 'Describe what you can directly see.';
+      const res = await fetch('/api/vision', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) }, body: JSON.stringify({ image, question }) });
+      const data = await res.json().catch(() => ({})) as { answer?: string; error?: string };
+      if (!res.ok) throw new Error(data.error || `Vision API error (${res.status})`);
+      const answer = data.answer || 'No visual answer returned.';
+      if (options.automatic && /^NO_CHECKIN\b/i.test(answer.trim())) {
+        setVisionAnswer('No check-in needed right now.');
+        return;
+      }
+      setVisionAnswer(answer);
+      useVoiceSessionStore.getState().speakText(answer, character, 'CALM');
+    } catch (error) { setCameraError(error instanceof Error ? error.message : 'Vision analysis failed.'); }
+    finally { setVisionLoading(false); }
+  };
+
+  useEffect(() => {
+    if (!showCamera || !awarenessEnabled) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void analyzeCamera({ automatic: true });
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [showCamera, awarenessEnabled, visionLoading]);
 
   const imgSrc =
     character?.avatar_path ||
@@ -276,6 +343,16 @@ export function HologramPanel({
       <div className="w-full flex flex-wrap items-center justify-center gap-gutter-md pt-gutter-md border-t border-outline-variant">
         <button
           type="button"
+          onClick={() => setShowCamera((v) => !v)}
+          aria-label={showCamera ? 'Close camera' : 'Open camera'}
+          aria-pressed={showCamera}
+          className={`inline-flex items-center justify-center w-10 h-10 rounded-sm border ${showCamera ? 'bg-primary-container border-primary text-primary' : 'bg-surface-container-low border-outline text-on-surface-variant hover:text-primary'}`}
+        >
+          <span className="material-symbols-outlined text-title-md" aria-hidden="true">{showCamera ? 'videocam_off' : 'videocam'}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={terminate}
           className="hud-hex inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-md bg-character text-on-character font-label text-label-lg uppercase tracking-widest hover:bg-on-character-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-character transition-colors duration-state-change whitespace-nowrap shrink-0"
         >
@@ -287,16 +364,37 @@ export function HologramPanel({
 
         <button
           type="button"
-          onClick={() => {
-            if (voiceState === 'LISTENING') {
-              void sendUtterance('Aaj ka morning brief aur studio status batao.');
-            } else {
+          onPointerDown={(event) => {
+            if (voiceState !== 'LISTENING') {
+              event.currentTarget.setPointerCapture(event.pointerId);
               startListening();
             }
           }}
-          aria-label={voiceState === 'LISTENING' ? 'Finish speaking' : 'Toggle microphone'}
+          onPointerUp={() => {
+            if (voiceState === 'LISTENING') stopListening();
+          }}
+          onPointerCancel={() => {
+            if (voiceState === 'LISTENING') stopListening();
+          }}
+          onKeyDown={(event) => {
+            if ((event.key === ' ' || event.key === 'Enter') && !event.repeat && voiceState !== 'LISTENING') {
+              event.preventDefault();
+              startListening();
+            }
+          }}
+          onKeyUp={(event) => {
+            if ((event.key === ' ' || event.key === 'Enter') && voiceState === 'LISTENING') {
+              event.preventDefault();
+              stopListening();
+            }
+          }}
+          onBlur={() => {
+            if (voiceState === 'LISTENING') stopListening();
+          }}
+          aria-label="Hold to talk; release to send"
           aria-pressed={voiceState === 'LISTENING'}
-          className={`inline-flex items-center justify-center w-11 h-11 rounded-full border transition-colors duration-state-change ${
+          title="Hold to talk — release to send"
+          className={`touch-none select-none inline-flex items-center justify-center w-11 h-11 rounded-full border transition-colors duration-state-change ${
             voiceState === 'LISTENING'
               ? 'bg-skills text-on-skills border-skills'
               : 'bg-primary-container border-primary text-primary hover:bg-primary hover:text-on-primary'
@@ -370,6 +468,26 @@ export function HologramPanel({
           <span>THINK</span>
         </button>
       </div>
+
+      {showCamera && (
+        <section className="w-full mt-gutter-md p-gutter-md bg-surface-container-high border border-primary flex flex-col gap-gutter-sm" aria-label="Camera vision panel">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-label text-label-md text-primary uppercase">CAMERA VISION (LOCAL PREVIEW)</h3>
+            <button type="button" onClick={() => setShowCamera(false)} className="text-on-surface-variant hover:text-primary" aria-label="Close camera"><span className="material-symbols-outlined">close</span></button>
+          </div>
+          <video ref={videoRef} autoPlay muted playsInline className="w-full max-h-80 bg-black object-contain" />
+          {cameraError && <p className="text-body-sm text-character" role="alert">{cameraError}</p>}
+          <label className="font-label text-label-sm text-on-surface-variant" htmlFor="camera-question">Ask about the camera frame</label>
+          <input id="camera-question" value={cameraQuestion} onChange={(e) => setCameraQuestion(e.target.value)} className="w-full px-gutter-sm py-gutter-sm bg-surface-container-low border border-outline text-on-surface" placeholder="What is in front of me?" />
+          <button type="button" disabled={visionLoading} onClick={() => void analyzeCamera()} className="hud-chamfer-sm px-gutter-md py-gutter-sm bg-primary text-on-primary font-label text-label-md uppercase disabled:opacity-50">{visionLoading ? 'ANALYZING FRAME…' : 'CAPTURE & ASK'}</button>
+          <label className="flex items-center gap-gutter-sm font-label text-label-xs text-on-surface-variant">
+            <input type="checkbox" checked={awarenessEnabled} onChange={(event) => setAwarenessEnabled(event.target.checked)} />
+            ENABLE GENTLE VISUAL CHECK-INS (every 5 minutes while this panel is open)
+          </label>
+          {visionAnswer && <div className="p-gutter-sm bg-surface-container-low border border-outline text-on-surface text-body-md" aria-live="polite">{visionAnswer}</div>}
+          <p className="font-label text-label-xs text-on-surface-variant">Camera runs only while this panel is open. Frames are sent only when you tap Capture & Ask, or every 5 minutes if you explicitly enable visual check-ins. Close this panel to stop the camera.</p>
+        </section>
+      )}
     </div>
   );
 }

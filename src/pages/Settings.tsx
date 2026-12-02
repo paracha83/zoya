@@ -12,20 +12,26 @@ import { useAuthStore } from '../store/authStore';
 import { useToastStore } from '../store/toastStore';
 import { useUiModeStore } from '../store/uiMode';
 import type { AppLanguage, UserSettings } from '../types/db';
+import { getVoicePreferences, saveVoicePreferences, type VoicePreferences } from '../services/voicePreferences';
 
 export default function Settings() {
   const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
-  const { user, signOut } = useAuthStore();
+  const { user } = useAuthStore();
   const { mode, setMode, thinkingMode, toggleThinkingMode, liveGeminiMode, setLiveGeminiMode } =
     useUiModeStore();
 
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deleteStep, setDeleteStep] = useState(0);
-  const [serverHealth, setServerHealth] = useState<{ geminiConfigured: boolean } | null>(null);
+  const [serverHealth, setServerHealth] = useState<{ geminiConfigured?: boolean; workersAiConfigured?: boolean; chatConfigured?: boolean; searchConfigured?: boolean; neuralTtsConfigured?: boolean; sttConfigured?: boolean; imageGenerationConfigured?: boolean; visionConfigured?: boolean } | null>(null);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voicePrefs, setVoicePrefs] = useState<VoicePreferences>(() => getVoicePreferences());
 
   useEffect(() => {
+    const loadVoices = () => setAvailableVoices(window.speechSynthesis?.getVoices() ?? []);
+    loadVoices();
+    window.speechSynthesis?.addEventListener?.('voiceschanged', loadVoices);
     void getUserSettings().then(setSettings);
     if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
       void navigator.mediaDevices
@@ -33,10 +39,8 @@ export default function Settings() {
         .then(setDevices)
         .catch(() => setDevices([]));
     }
-    void fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setServerHealth(d))
-      .catch(() => setServerHealth(null));
+    void fetch('/api/health', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((health) => setServerHealth(health || null)).catch(() => setServerHealth(null));
+    return () => window.speechSynthesis?.removeEventListener?.('voiceschanged', loadVoices);
   }, []);
 
   if (!settings) {
@@ -56,16 +60,22 @@ export default function Settings() {
     pushToast('Settings updated.', 'success');
   };
 
-  const handleExportData = () => {
-    const json = exportAllOwnerData();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `awaaz-studio-export-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast('Exported all owner data as JSON.', 'success');
+  const handleExportData = async () => {
+    try {
+      const json = await exportAllOwnerData();
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `awaaz-studio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      pushToast('Downloaded your account data backup. Choose your USB drive as the save destination.', 'success');
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : 'Could not export your account data.', 'error');
+    }
   };
 
   const handleTestAudio = () => {
@@ -77,12 +87,13 @@ export default function Settings() {
   };
 
   const services = [
-    { name: 'Speech (STT)', connected: true },
-    { name: 'Voice (Original TTS)', connected: true },
-    { name: 'AI Core (Gemini / Mock)', connected: !liveGeminiMode || Boolean(serverHealth?.geminiConfigured) },
-    { name: 'Web Search', connected: true },
-    { name: 'Image Generation', connected: true },
-    { name: 'Camera Gestures', connected: typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices) },
+    { name: 'Speech-to-text (Gemini)', connected: Boolean(serverHealth?.sttConfigured) },
+    { name: 'System Voice (Windows / Browser)', connected: availableVoices.length > 0 },
+    { name: 'Neural Text-to-Speech (Gemini)', connected: Boolean(serverHealth?.neuralTtsConfigured) },
+    { name: 'AI Chat (Gemini / Workers AI)', connected: Boolean(serverHealth?.chatConfigured) },
+    { name: 'Grounded Web Search (Gemini)', connected: Boolean(serverHealth?.searchConfigured) },
+    { name: 'Image Generation (Gemini)', connected: Boolean(serverHealth?.imageGenerationConfigured) },
+    { name: 'Camera Vision (Workers AI)', connected: Boolean(serverHealth?.visionConfigured) && typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices) },
   ];
 
   return (
@@ -241,6 +252,59 @@ export default function Settings() {
             </label>
           </section>
 
+          {/* Natural voice selection */}
+          <section className="hud-chamfer bg-surface-container/90 border border-outline p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 className="font-headline text-headline-sm text-primary uppercase">ZOYA VOICE IDENTITY</h2>
+            <p className="font-body text-body-sm text-on-surface-variant">
+              Choose a female or male voice for this laptop. Available voices depend on the voices installed in Windows and the browser.
+            </p>
+            <div className="grid grid-cols-2 gap-gutter-sm">
+              {(['female', 'male'] as const).map((gender) => (
+                <button key={gender} type="button"
+                  onClick={() => { const next = saveVoicePreferences({ gender, voiceName: '' }); setVoicePrefs(next); }}
+                  aria-pressed={voicePrefs.gender === gender}
+                  className={`hud-chamfer-sm border p-gutter-md font-label text-label-md uppercase ${voicePrefs.gender === gender ? 'border-primary bg-primary-container text-primary' : 'border-outline bg-surface-container-low text-on-surface'}`}>
+                  {gender === 'female' ? '♀ FEMALE VOICE' : '♂ MALE VOICE'}
+                </button>
+              ))}
+            </div>
+            <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant uppercase">
+              URDU / SPEECH LANGUAGE
+              <select value={voicePrefs.language} onChange={(e) => { const next = saveVoicePreferences({ language: e.target.value as VoicePreferences['language'], voiceName: '' }); setVoicePrefs(next); }}
+                className="px-gutter-sm py-gutter-xs bg-surface-container-low border border-outline rounded-sm font-body text-body-md text-on-surface">
+                <option value="ur-PK">Urdu (Pakistan)</option>
+                <option value="ur-IN">Urdu</option>
+                <option value="hi-IN">Hindi</option>
+                <option value="en-IN">English (India)</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant uppercase">
+              INSTALLED SYSTEM VOICE
+              <select value={voicePrefs.voiceName} onChange={(e) => { const next = saveVoicePreferences({ voiceName: e.target.value }); setVoicePrefs(next); }}
+                className="px-gutter-sm py-gutter-xs bg-surface-container-low border border-outline rounded-sm font-body text-body-md text-on-surface">
+                <option value="">Automatic best match ({voicePrefs.gender})</option>
+                {availableVoices.map((voice) => <option key={`${voice.name}-${voice.lang}`} value={voice.name}>{voice.name} — {voice.lang}</option>)}
+              </select>
+            </label>
+            <div className="flex flex-wrap gap-gutter-sm items-center">
+              <button type="button" onClick={() => {
+                if (!('speechSynthesis' in window)) return;
+                window.speechSynthesis.cancel();
+                const sample = new SpeechSynthesisUtterance('السلام علیکم! میں زویا ہوں۔ آپ مجھ سے اردو میں بات کر سکتے ہیں۔');
+                sample.lang = voicePrefs.language;
+                const chosen = availableVoices.find((v) => v.name === voicePrefs.voiceName) ?? availableVoices.find((v) => v.lang.toLowerCase().startsWith(voicePrefs.language.slice(0,2))) ?? null;
+                if (chosen) sample.voice = chosen;
+                sample.pitch = voicePrefs.gender === 'female' ? 1.08 : 0.92;
+                window.speechSynthesis.speak(sample);
+              }} className="px-gutter-md py-gutter-xs border border-primary text-primary rounded-sm font-label text-label-sm uppercase">TEST SELECTED VOICE</button>
+              <span className="font-body text-body-xs text-on-surface-variant">{availableVoices.length} system voices detected</span>
+            </div>
+            {availableVoices.length === 0 && <p className="font-body text-body-xs text-character">No system voices detected yet. Install Urdu speech voices in Windows language settings and reopen Zoya.</p>}
+            <p className="font-body text-body-xs text-on-surface-variant">
+              Note: the browser does not report voice gender reliably. The gender choice adjusts the best available system voice; a true natural Urdu male/female neural voice requires a configured cloud speech provider.
+            </p>
+          </section>
+
           {/* Connected Services & AI Mode */}
           <section className="hud-chamfer bg-surface-container/90 border border-outline p-gutter-lg flex flex-col gap-gutter-md">
             <h2 className="font-headline text-headline-sm text-primary uppercase">
@@ -256,6 +320,10 @@ export default function Settings() {
                   className="rounded-xs border-outline bg-surface-container text-primary"
                 />
                 <span>Use Live Server AI (/api/chat)</span>
+              </label>
+              <label className="inline-flex items-center gap-gutter-sm cursor-pointer font-body text-body-md text-on-surface">
+                <input type="checkbox" checked={settings.learn_automatically} onChange={(e) => void handleSave({ learn_automatically: e.target.checked })} className="rounded-xs border-outline bg-surface-container text-primary" />
+                <span>Learn from explicit remember requests</span>
               </label>
               <label className="inline-flex items-center gap-gutter-sm cursor-pointer font-body text-body-md text-on-surface">
                 <input
@@ -316,16 +384,14 @@ export default function Settings() {
               </div>
             </div>
 
+            <p className="font-body text-body-sm text-on-surface-variant">Zoya uses a private guest session on this device. There is no sign-in required.</p>
             <div className="pt-gutter-md border-t border-outline-variant flex justify-end">
               <button
                 type="button"
-                onClick={async () => {
-                  await signOut();
-                  navigate('/login', { replace: true });
-                }}
+                onClick={() => navigate('/')}
                 className="hud-chamfer-sm px-gutter-xl py-gutter-sm bg-character text-on-character font-label text-label-md uppercase"
               >
-                SIGN OUT
+                BACK TO ZOYA
               </button>
             </div>
           </section>

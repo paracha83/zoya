@@ -16,6 +16,8 @@ import { useToastStore } from '../store/toastStore';
 import { useUiModeStore } from '../store/uiMode';
 import { useVoiceSessionStore } from '../store/voiceSession';
 import type { BriefItem, BriefTopic, SearchHistoryItem, SearchSource } from '../types/db';
+import { supabase } from '../lib/supabase';
+import { env } from '../lib/env';
 
 export default function BriefsSearch() {
   const pushToast = useToastStore((s) => s.push);
@@ -73,6 +75,39 @@ export default function BriefsSearch() {
       setHistory(await listSearchHistory());
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Search failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGenerateBriefs = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+      if (!session?.access_token) throw new Error('Sign in to generate daily briefs.');
+      const res = await fetch(`${env.VITE_API_BASE_URL}/briefs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ topics: topics.map((t) => t.topic) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `Brief generation failed (${res.status})`);
+      const generated = Array.isArray(data.briefs) ? data.briefs : [];
+      if (!generated.length) throw new Error('No briefs were returned.');
+      await addBriefItems(generated.map((b: any) => ({
+        topic: String(b.topic || ''),
+        title: String(b.title || 'Daily brief'),
+        summary: String(b.summary || ''),
+        source_name: b.source_name ? String(b.source_name) : null,
+        source_url: b.source_url ? String(b.source_url) : null,
+        category: b.category ? String(b.category) : null,
+        brief_time: new Date().toISOString(),
+      })));
+      await loadAll();
+      pushToast(`Generated ${generated.length} daily briefs.`, 'success');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Brief generation failed');
     } finally {
       setLoading(false);
     }
@@ -136,6 +171,9 @@ export default function BriefsSearch() {
           </div>
 
           <div className="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+            <button type="button" onClick={() => void handleGenerateBriefs()} disabled={loading || topics.length === 0} className="w-full px-gutter-md py-gutter-sm bg-primary text-on-primary font-label text-label-sm uppercase disabled:opacity-50">
+              {loading ? 'GENERATING…' : 'GENERATE DAILY BRIEFS'}
+            </button>
             {briefs.map((b) => (
               <div
                 key={b.id}
@@ -246,6 +284,11 @@ export default function BriefsSearch() {
                   >
                     <span className="font-label text-label-sm text-primary uppercase">{src.site}</span>
                     <h3 className="font-title text-title-md text-on-surface">{src.title}</h3>
+                    {src.url && (
+                      <a href={src.url} target="_blank" rel="noopener noreferrer" className="font-label text-label-sm text-primary uppercase underline underline-offset-2">
+                        OPEN SOURCE
+                      </a>
+                    )}
                     <p className="font-body text-body-md text-on-surface-variant">{src.snippet}</p>
                   </div>
                 ))}

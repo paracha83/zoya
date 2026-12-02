@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppRoutes } from './routes';
 import { ToastContainer } from './components/ui/ToastContainer';
 import { useUiModeStore } from './store/uiMode';
+import InstallControls from './components/InstallControls';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +34,7 @@ export default function App() {
       <BrowserRouter>
         <AppRoutes />
         <ToastContainer />
+        <InstallControls />
       </BrowserRouter>
     </QueryClientProvider>
   );

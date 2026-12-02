@@ -5,6 +5,7 @@ import { DEMO_OWNER_ID } from '../services/mockStore';
 export interface AuthUser {
   id: string;
   email: string;
+  isAnonymous?: boolean;
 }
 
 interface AuthState {
@@ -18,33 +19,31 @@ interface AuthState {
   sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
-const DEMO_SESSION_KEY = 'awaaz_demo_session';
+const DEMO_SESSION_KEY = 'zoya_guest_session';
 
-function readDemoSession(): AuthUser | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.sessionStorage.getItem(DEMO_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthUser;
-    if (parsed && typeof parsed.id === 'string' && typeof parsed.email === 'string') {
-      return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null;
+function guestUser(): AuthUser {
+  return { id: DEMO_OWNER_ID, email: 'guest@zoya.local', isAnonymous: true };
 }
 
-function writeDemoSession(user: AuthUser | null) {
+function readGuestSession(): AuthUser | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(DEMO_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthUser;
+    return parsed && typeof parsed.id === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeGuestSession(user: AuthUser | null) {
   if (typeof window === 'undefined') return;
   try {
-    if (user) {
-      window.sessionStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(user));
-    } else {
-      window.sessionStorage.removeItem(DEMO_SESSION_KEY);
-    }
+    if (user) window.localStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(user));
+    else window.localStorage.removeItem(DEMO_SESSION_KEY);
   } catch {
-    // ignore storage errors
+    // The app can still run if storage is unavailable.
   }
 }
 
@@ -54,105 +53,73 @@ export const useAuthStore = create<AuthState>((set) => ({
   initialized: false,
 
   init: async () => {
-    // Support ?autostart=1 to enter HUD immediately in verification/demo mode
-    if (typeof window !== 'undefined' && !isSupabaseConfigured) {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('autostart') === '1') {
-        const demoUser = { id: DEMO_OWNER_ID, email: 'owner@awaaz.studio' };
-        writeDemoSession(demoUser);
-        set({
-          user: demoUser,
-          initialized: true,
-        });
-        return;
-      }
-
-      const existing = readDemoSession();
-      if (existing) {
-        set({ user: existing, initialized: true });
-        return;
-      }
-    }
-
     if (isSupabaseConfigured && supabase) {
-      const { data } = await supabase.auth.getSession();
-      const sUser = data.session?.user;
-      set({
-        user: sUser ? { id: sUser.id, email: sUser.email ?? 'owner@awaaz.studio' } : null,
-        initialized: true,
-      });
-      supabase.auth.onAuthStateChange((_event, session) => {
-        const u = session?.user;
-        set({
-          user: u ? { id: u.id, email: u.email ?? 'owner@awaaz.studio' } : null,
-        });
-      });
-      return;
+      try {
+        const { data } = await supabase.auth.getSession();
+        let session = data.session;
+        if (!session) {
+          const { data: anonymousData, error } = await supabase.auth.signInAnonymously();
+          if (!error) session = anonymousData.session;
+          else console.warn('Anonymous access is not enabled in Supabase:', error.message);
+        }
+        if (session?.user) {
+          const user = {
+            id: session.user.id,
+            email: session.user.email ?? 'guest@zoya.local',
+            isAnonymous: Boolean(session.user.is_anonymous),
+          };
+          set({ user, initialized: true });
+          supabase.auth.onAuthStateChange((_event, nextSession) => {
+            if (nextSession?.user) {
+              set({
+                user: {
+                  id: nextSession.user.id,
+                  email: nextSession.user.email ?? 'guest@zoya.local',
+                  isAnonymous: Boolean(nextSession.user.is_anonymous),
+                },
+              });
+            }
+          });
+          return;
+        }
+      } catch (error) {
+        console.warn('Could not initialize anonymous session:', error);
+      }
     }
 
-    set({ initialized: true });
+    const existing = readGuestSession() ?? guestUser();
+    writeGuestSession(existing);
+    set({ user: existing, initialized: true });
   },
 
-  signIn: async (email: string, password: string) => {
-    set({ loading: true });
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !cleanEmail.includes('@') || password.length < 4) {
-      set({ loading: false });
-      return { ok: false, error: 'ACCESS DENIED' };
-    }
-
-    if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: cleanEmail,
-        password,
-      });
-      set({ loading: false });
-      if (error || !data.user) {
-        return { ok: false, error: 'ACCESS DENIED' };
-      }
-      set({ user: { id: data.user.id, email: data.user.email ?? cleanEmail } });
-      return { ok: true };
-    }
-
-    // Demo owner authentication when Supabase backend is not yet connected
-    await new Promise((r) => setTimeout(r, 320));
-    if (password.toLowerCase() === 'wrong' || password.toLowerCase() === 'denied') {
-      set({ loading: false });
-      return { ok: false, error: 'ACCESS DENIED' };
-    }
-
-    const demoUser = { id: DEMO_OWNER_ID, email: cleanEmail };
-    writeDemoSession(demoUser);
-    set({
-      loading: false,
-      user: demoUser,
-    });
-    return { ok: true };
-  },
+  signIn: async () => ({ ok: false, error: 'Zoya uses private guest access; no login is required.' }),
 
   signInDemoOwner: () => {
-    const demoUser = { id: DEMO_OWNER_ID, email: 'owner@awaaz.studio' };
-    writeDemoSession(demoUser);
-    set({
-      user: demoUser,
-      initialized: true,
-      loading: false,
-    });
+    const user = guestUser();
+    writeGuestSession(user);
+    set({ user, initialized: true, loading: false });
   },
 
   signOut: async () => {
-    writeDemoSession(null);
     if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut();
+      try {
+        await supabase.auth.signOut();
+        const { data } = await supabase.auth.signInAnonymously();
+        if (data.user) {
+          set({ user: { id: data.user.id, email: 'guest@zoya.local', isAnonymous: true } });
+          return;
+        }
+      } catch (error) {
+        console.warn('Could not refresh guest session:', error);
+      }
     }
-    set({ user: null });
+    const user = guestUser();
+    writeGuestSession(user);
+    set({ user });
   },
 
-  sendPasswordReset: async (email: string) => {
-    if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
-      if (error) return { ok: false, error: error.message };
-    }
-    return { ok: true };
-  },
+  sendPasswordReset: async () => ({
+    ok: false,
+    error: 'Password reset is unavailable because Zoya does not use login.',
+  }),
 }));
