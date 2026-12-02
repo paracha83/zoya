@@ -17,7 +17,7 @@ import { getVoicePreferences, saveVoicePreferences, type VoicePreferences } from
 export default function Settings() {
   const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
-  const { user, signOut } = useAuthStore();
+  const { user } = useAuthStore();
   const { mode, setMode, thinkingMode, toggleThinkingMode, liveGeminiMode, setLiveGeminiMode } =
     useUiModeStore();
 
